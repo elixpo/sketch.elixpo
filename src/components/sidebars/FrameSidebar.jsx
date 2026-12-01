@@ -132,7 +132,7 @@ export default function FrameSidebar() {
                   : 'text-text-muted hover:text-text-primary hover:bg-surface-hover'
               }`}
             >
-              <i className={`bx ${s.icon} text-sm`} />
+              <i className={`bx ${s.icon} text-sm`} aria-hidden="true" />
               {s.label}
             </button>
           ))}
