@@ -134,6 +134,12 @@ describe('flowchart parser', () => {
         expect(d.nodes.map(n => n.label)).toEqual(['Bold and it', 'one\ntwo\nthree', 'say "hi" #1'])
     })
 
+    it('keeps underscores inside words in markdown strings', () => {
+        const d = parse(`graph TD
+  A["\`user_id and snake_case_name\`"] --> B["\`_em_, __strong__ and (_x_)\`"]`)
+        expect(d.nodes.map(n => n.label)).toEqual(['user_id and snake_case_name', 'em, strong and (x)'])
+    })
+
     it('reports syntax errors with line numbers instead of returning an empty diagram', () => {
         const { errors } = parseFlowchart('graph TD\n  A --> B\n  C[unclosed --> D\n  end')
         expect(errors.map(e => e.line)).toEqual([3, 4])
