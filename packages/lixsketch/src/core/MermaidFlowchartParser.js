@@ -65,7 +65,8 @@ export function decodeMermaidText(raw) {
     if (s.length >= 2 && s.startsWith('"') && s.endsWith('"')) s = s.slice(1, -1);
     if (s.length >= 2 && s.startsWith('`') && s.endsWith('`')) { s = s.slice(1, -1); markdown = true; }
     s = s.replace(/<br\s*\/?>/gi, '\n');
-    s = s.replace(/#(\d+);/g, (_, n) => String.fromCharCode(Number(n)))
+    // fromCodePoint, not fromCharCode: emoji and other codes above U+FFFF need a surrogate pair
+    s = s.replace(/#(\d+);/g, (code, n) => (Number(n) <= 0x10ffff ? String.fromCodePoint(Number(n)) : code))
         .replace(/#quot;/g, '"').replace(/#amp;/g, '&').replace(/#lt;/g, '<').replace(/#gt;/g, '>').replace(/#nbsp;/g, ' ');
     s = s.replace(/&quot;/g, '"').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&');
     if (markdown) {
