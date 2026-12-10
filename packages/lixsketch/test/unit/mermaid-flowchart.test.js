@@ -134,6 +134,12 @@ describe('flowchart parser', () => {
         expect(d.nodes.map(n => n.label)).toEqual(['Bold and it', 'one\ntwo\nthree', 'say "hi" #1'])
     })
 
+    it('decodes entity codes above U+FFFF and keeps out-of-range codes as written', () => {
+        const d = parse(`graph TD
+  A["#128512; launch"] --> B["#9829; #99999999;"]`)
+        expect(d.nodes.map(n => n.label)).toEqual(['\u{1F600} launch', '\u2665 #99999999;'])
+    })
+
     it('reports syntax errors with line numbers instead of returning an empty diagram', () => {
         const { errors } = parseFlowchart('graph TD\n  A --> B\n  C[unclosed --> D\n  end')
         expect(errors.map(e => e.line)).toEqual([3, 4])
