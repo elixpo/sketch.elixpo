@@ -8,6 +8,8 @@ export default function useIntegrationConnect(connectPath) {
   const [connecting, setConnecting] = useState(false)
 
   const connect = useCallback(async (event) => {
+    if (event && (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey ||
+      event.button !== 0)) return
     event?.preventDefault()
     if (connecting) return
     setConnecting(true)
