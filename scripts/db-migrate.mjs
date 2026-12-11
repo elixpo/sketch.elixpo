@@ -54,7 +54,10 @@ async function execSQL(sql) {
 // through --file. Use --command for reads so migration history and schema
 // probes receive their actual rows instead of only execution totals.
 function querySQL(sql) {
-  return run('npx', wranglerDatabaseArgs(`--command=${sql}`), { capture: true })
+  // On Windows the command runs through cmd.exe (shell: true), which splits
+  // an unquoted SQL string on spaces, so quote it there.
+  const command = process.platform === 'win32' ? `--command="${sql}"` : `--command=${sql}`
+  return run('npx', wranglerDatabaseArgs(command), { capture: true })
 }
 
 async function execFile(filePath) {
