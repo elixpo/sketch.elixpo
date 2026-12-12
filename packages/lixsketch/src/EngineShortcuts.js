@@ -88,7 +88,11 @@ const TOOLS = {
     WEB_EMBED: 'web-embed',
 };
 
-function isTypingTarget(target) {
+/**
+ * True when the event target is a field where the browser owns the keyboard:
+ * the native undo stack must win over the canvas history there.
+ */
+export function isTypingTarget(target) {
     if (!target) return false;
     const tag = (target.tagName || '').toLowerCase();
     if (tag === 'input' || tag === 'textarea') return true;
