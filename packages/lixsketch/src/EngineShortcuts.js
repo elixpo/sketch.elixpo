@@ -92,10 +92,20 @@ const TOOLS = {
  * True when the event target is a field where the browser owns the keyboard:
  * the native undo stack must win over the canvas history there.
  */
+const NON_TEXT_INPUT_TYPES = new Set([
+    'button', 'checkbox', 'color', 'file', 'hidden', 'image',
+    'radio', 'range', 'reset', 'submit',
+]);
+
 export function isTypingTarget(target) {
     if (!target) return false;
     const tag = (target.tagName || '').toLowerCase();
-    if (tag === 'input' || tag === 'textarea') return true;
+    if (tag === 'textarea') return true;
+    if (tag === 'input') {
+        // Only text-entry inputs own native undo. Sliders, checkboxes and
+        // colour pickers must leave canvas shortcuts available.
+        return !NON_TEXT_INPUT_TYPES.has((target.type || 'text').toLowerCase());
+    }
     if (target.isContentEditable) return true;
     return false;
 }

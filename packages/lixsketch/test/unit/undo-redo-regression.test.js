@@ -520,6 +520,30 @@ describe('undo/redo keyboard shortcuts', () => {
     expect(shapes).toHaveLength(1)
   })
 
+  it('undoes the canvas on Ctrl+Z from a range input', () => {
+    createdShape()
+    const e = event({ target: { tagName: 'INPUT', type: 'range', isContentEditable: false } })
+    keydown(e)
+    expect(e.preventDefault).toHaveBeenCalled()
+    expect(shapes).toHaveLength(0)
+  })
+
+  it.each(['checkbox', 'color'])('undoes the canvas on Ctrl+Z from an %s input', (type) => {
+    createdShape()
+    const e = event({ target: { tagName: 'INPUT', type, isContentEditable: false } })
+    keydown(e)
+    expect(e.preventDefault).toHaveBeenCalled()
+    expect(shapes).toHaveLength(0)
+  })
+
+  it('leaves Ctrl+Z to native text undo inside a text input', () => {
+    createdShape()
+    const e = event({ target: { tagName: 'INPUT', type: 'text', isContentEditable: false } })
+    keydown(e)
+    expect(e.preventDefault).not.toHaveBeenCalled()
+    expect(shapes).toHaveLength(1)
+  })
+
   it('leaves Ctrl+Z to native text undo inside a contenteditable', () => {
     createdShape()
     const e = event({ target: { tagName: 'DIV', isContentEditable: true } })
