@@ -239,6 +239,7 @@ Frame.prototype.isNearAnchor = function(x, y) {
 // Delete functionality
 function deleteCurrentFrame() {
     if (currentShape && currentShape.shapeName === 'frame') {
+        if (currentShape.locked) return;
         const frame = currentShape;
         const isDiagramFrame = !!frame._diagramType;
 
@@ -279,6 +280,7 @@ function deleteCurrentFrame() {
 
 document.addEventListener('keydown', (e) => {
     if (e.key === 'Delete' && currentShape && currentShape.shapeName === 'frame') {
+        if (currentShape.locked) return;
         deleteCurrentFrame();
     }
 });

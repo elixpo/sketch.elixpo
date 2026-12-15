@@ -56,6 +56,7 @@ function getSVGCoordsFromMouse(e) {
 
 function deleteCurrentShape() {
     if (currentShape && currentShape.shapeName === 'rectangle') {
+        if (currentShape.locked) return;
         const idx = shapes.indexOf(currentShape);
         if (idx !== -1) shapes.splice(idx, 1);
         

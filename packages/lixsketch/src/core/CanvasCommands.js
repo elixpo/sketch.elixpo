@@ -52,12 +52,18 @@ function captureState(w, shape) {
     return { x: shape.x, y: shape.y };
 }
 
+/** Return true when a shape is locked against edits. */
+export function isShapeLocked(shape) {
+    return Boolean(shape?.locked);
+}
+
 /**
  * Filter selected targets to shapes that can move independently, skipping
- * children whose parent frame is also selected (moving the frame moves them).
+ * locked shapes and children whose parent frame is also selected (moving the
+ * frame moves them).
  */
 function getMovableTargets(w) {
-    const targets = getSelectionTargets(w).filter((shape) => typeof shape.move === 'function');
+    const targets = getSelectionTargets(w).filter((shape) => typeof shape.move === 'function' && !isShapeLocked(shape));
     if (!targets.length) return [];
     const selectedSet = new Set(targets);
     return targets.filter((shape) => !(shape.parentFrame && selectedSet.has(shape.parentFrame)));
@@ -546,6 +552,7 @@ export function editSelectedLabel(win) {
     const targets = getSelectionTargets(w);
     if (targets.length !== 1) return false;
     const shape = targets[0];
+    if (isShapeLocked(shape)) return false;
     if (typeof shape.startLabelEdit === 'function') {
         shape.startLabelEdit();
         return true;
@@ -571,6 +578,45 @@ export function clearSelection(win) {
     if (typeof w.disableAllSideBars === 'function') w.disableAllSideBars();
 }
 
+/** True when there is at least one selected shape and all selected shapes are locked. */
+export function isSelectionLocked(win) {
+    const targets = getSelectionTargets(win);
+    return targets.length > 0 && targets.every((shape) => isShapeLocked(shape));
+}
+
+/** Set `locked` on every selected shape as a single undoable batch. */
+export function setSelectionLocked(locked, win) {
+    const w = getWin(win);
+    const nextLocked = Boolean(locked);
+    const targets = getSelectionTargets(w).filter((shape) => Boolean(shape.locked) !== nextLocked);
+    if (!targets.length) return 0;
+
+    const batch = typeof w.beginUndoBatch === 'function' ? w.beginUndoBatch() : null;
+    for (const shape of targets) {
+        const prev = Boolean(shape.locked);
+        shape.locked = nextLocked;
+        if (typeof w.pushLockChangeAction === 'function') {
+            w.pushLockChangeAction(shape, prev, nextLocked);
+        }
+    }
+    if (batch !== null && typeof w.endUndoBatch === 'function') {
+        w.endUndoBatch(batch, nextLocked ? 'lock' : 'unlock');
+    }
+    const ms = w.multiSelection;
+    if (ms?.selectedShapes?.size > 0 && typeof ms.updateControls === 'function') ms.updateControls();
+    return targets.length;
+}
+
+/** Toggle `locked` across the selection: unlocks if all selected are locked, else locks all. */
+export function toggleLockSelection(win) {
+    const w = getWin(win);
+    const targets = getSelectionTargets(w);
+    if (!targets.length) return { count: 0, locked: false };
+    const nextLocked = !targets.every((shape) => isShapeLocked(shape));
+    const count = setSelectionLocked(nextLocked, w);
+    return { count, locked: nextLocked };
+}
+
 export function initCanvasCommands() {
     if (typeof window === 'undefined') return;
     window.__canvasCommands = {
@@ -578,6 +624,9 @@ export function initCanvasCommands() {
         nudgeSelection: (dx, dy) => nudgeSelection(dx, dy, window),
         alignSelection: (mode) => alignSelection(mode, window),
         distributeSelection: (axis) => distributeSelection(axis, window),
+        setLocked: (locked) => setSelectionLocked(locked, window),
+        toggleLock: () => toggleLockSelection(window),
+        isSelectionLocked: () => isSelectionLocked(window),
         applyLayerAction: (action) => applyLayerAction(action, window),
         copyStyles: () => copyStyles(window),
         pasteStyles: () => pasteStyles(window),

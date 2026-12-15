@@ -1308,6 +1308,7 @@ function deleteCurrentImage() {
         let imageShape = (typeof shapes !== 'undefined' && Array.isArray(shapes))
             ? shapes.find(s => s.shapeName === 'image' && s.element === selectedImage)
             : null;
+        if (imageShape?.locked) return;
 
         // Abort any in-progress upload
         if (imageShape?.uploadAbortController) {

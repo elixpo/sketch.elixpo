@@ -242,7 +242,7 @@ export default function ContextMenu() {
       return
     }
     const shape = targetShape || window.currentShape
-    if (!shape) { close(); return }
+    if (!shape || shape.locked) { close(); return }
     const shapes = window.shapes
     if (shapes) {
       const idx = shapes.indexOf(shape)
@@ -263,8 +263,8 @@ export default function ContextMenu() {
   const handleDeleteShape = () => {
     const selected = window.multiSelection?.selectedShapes
     const targets = selected?.size
-      ? Array.from(selected)
-      : (targetShape || window.currentShape ? [targetShape || window.currentShape] : [])
+      ? Array.from(selected).filter((s) => !s?.locked)
+      : (targetShape || window.currentShape ? [targetShape || window.currentShape].filter((s) => !s?.locked) : [])
     if (!targets.length) { close(); return }
     if (typeof window.__requestLinkedShapeDeletion === 'function') {
       const warningOpened = window.__requestLinkedShapeDeletion(targets, performDeleteShape)
@@ -394,10 +394,21 @@ export default function ContextMenu() {
     close()
   }
 
+  const handleToggleLock = () => {
+    const res = window.__canvasCommands?.toggleLock?.()
+    if (res?.count > 0) {
+      showToast(res.locked ? `Locked ${res.count} shape${res.count === 1 ? '' : 's'}` : `Unlocked ${res.count} shape${res.count === 1 ? '' : 's'}`, { tone: 'info', duration: 1200 })
+    }
+    close()
+  }
+
   const handleCanvasProperties = () => {
     // Toggle shape sidebar / properties via Alt+/
     close()
   }
+
+  const allLocked = selectionShapes.length > 0 && selectionShapes.every((s) => s?.locked)
+  const anyUnlocked = selectionShapes.some((s) => !s?.locked)
 
   // ── Render ─────────────────────────────────────────────────
 
@@ -477,8 +488,9 @@ export default function ContextMenu() {
           )}
 
           <Separator />
+          <MenuItem label={allLocked ? 'Unlock' : 'Lock'} shortcut="Ctrl+Shift+L" onClick={handleToggleLock} />
           <MenuItem label="Duplicate" shortcut="Ctrl+D" onClick={handleDuplicate} />
-          <MenuItem label="Delete" shortcut="Del" danger onClick={handleDeleteShape} />
+          <MenuItem label="Delete" shortcut="Del" danger disabled={!anyUnlocked} onClick={handleDeleteShape} />
         </>
       ) : (
         /* ── Canvas context menu ── */

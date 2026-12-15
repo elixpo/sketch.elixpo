@@ -19,6 +19,10 @@ import {
   distributeSelection,
   ALIGN_MODES,
   DISTRIBUTE_AXES,
+  isShapeLocked,
+  isSelectionLocked,
+  setSelectionLocked,
+  toggleLockSelection,
 } from '../../src/core/CanvasCommands.js'
 import { ALIGN_BUTTONS, DISTRIBUTE_BUTTONS } from '../../src/core/AlignDistributeMeta.js'
 import { getNextShapeOpacity, setNextShapeOpacity } from '../../src/core/ShapeAppearance.js'
@@ -431,5 +435,63 @@ describe('distribute selection', () => {
   it('exposes UI metadata matching every supported mode and axis', () => {
     expect(ALIGN_BUTTONS.map((b) => b.mode)).toEqual(ALIGN_MODES)
     expect(DISTRIBUTE_BUTTONS.map((b) => b.axis)).toEqual(DISTRIBUTE_AXES)
+  })
+})
+
+describe('shape lock commands and guards', () => {
+  it('toggles lock state across single and multi-selections with batched undo', () => {
+    const a = shape('a', { locked: false })
+    const b = shape('b', { locked: true })
+    const win = fakeWindow({ selected: [a, b] })
+    win.pushLockChangeAction = (s, oldLocked, newLocked) => win.undo.push({ type: 'lockChange', s, oldLocked, newLocked })
+
+    // Mixed selection -> locks remaining unlocked shape(s)
+    expect(isSelectionLocked(win)).toBe(false)
+    expect(toggleLockSelection(win)).toEqual({ count: 1, locked: true })
+    expect([a.locked, b.locked]).toEqual([true, true])
+    expect(isSelectionLocked(win)).toBe(true)
+    expect(win.undo).toEqual([{ type: 'lockChange', s: a, oldLocked: false, newLocked: true }])
+    expect(win.endUndoBatch).toHaveBeenCalledWith(expect.anything(), 'lock')
+
+    // All locked -> unlocks all
+    expect(toggleLockSelection(win)).toEqual({ count: 2, locked: false })
+    expect([a.locked, b.locked]).toEqual([false, false])
+    expect(win.endUndoBatch).toHaveBeenCalledWith(expect.anything(), 'unlock')
+  })
+
+  it('setSelectionLocked is a no-op when target lock state already matches or nothing is selected', () => {
+    const a = shape('a', { locked: true })
+    expect(setSelectionLocked(true, fakeWindow({ current: a }))).toBe(0)
+    expect(setSelectionLocked(true, fakeWindow())).toBe(0)
+    expect(toggleLockSelection(fakeWindow())).toEqual({ count: 0, locked: false })
+  })
+
+  it('skips locked shapes in nudgeSelection and blocks editSelectedLabel', () => {
+    const locked = shape('locked', { locked: true, startLabelEdit: vi.fn() })
+    const unlocked = shape('unlocked', { x: 10 })
+    const win = fakeWindow({ selected: [locked, unlocked] })
+    expect(isShapeLocked(locked)).toBe(true)
+    expect(nudgeSelection(5, 0, win)).toBe(1)
+    expect(locked.move).not.toHaveBeenCalled()
+    expect(unlocked.x).toBe(15)
+
+    expect(editSelectedLabel(fakeWindow({ current: locked }))).toBe(false)
+    expect(locked.startLabelEdit).not.toHaveBeenCalled()
+  })
+
+  it('skips locked shapes in alignSelection and distributeSelection via getMovableTargets', () => {
+    const locked = shape('locked', { x: 200, y: 200, width: 40, height: 20, locked: true })
+    const a = shape('a', { x: 0, y: 0, width: 20, height: 20 })
+    const b = shape('b', { x: 80, y: 40, width: 20, height: 20 })
+    const win = fakeWindow({ selected: [locked, a, b] })
+
+    // Align left uses only unlocked [a, b] -> minX = 0 -> b moves to 0, locked stays at 200
+    expect(alignSelection('left', win)).toBe(1)
+    expect(b.x).toBe(0)
+    expect(locked.x).toBe(200)
+    expect(locked.move).not.toHaveBeenCalled()
+
+    // Distribute horizontally with 2 unlocked + 1 locked => only 2 movable shapes -> no-op
+    expect(distributeSelection('horizontal', win)).toBe(0)
   })
 })

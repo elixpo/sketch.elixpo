@@ -611,6 +611,7 @@ class MultiSelection {
 
     move(dx, dy) {
     this.selectedShapes.forEach(shape => {
+        if (shape.locked) return;
         // Skip shapes whose parent frame is also selected — the frame's move()
         // will already move them, so moving them independently causes double-move offset
         if (shape.parentFrame && this.selectedShapes.has(shape.parentFrame)) {
@@ -630,6 +631,7 @@ class MultiSelection {
 }
 
     startRotation(e) {
+        if (Array.from(this.selectedShapes).some(shape => shape?.locked)) return;
         e.stopPropagation();
         e.preventDefault();
 
@@ -1077,6 +1079,7 @@ createRotatedControls(angleDiff = 0) {
 }
 
     startResize(e, anchorIndex) {
+        if (Array.from(this.selectedShapes).some(shape => shape?.locked)) return;
         e.stopPropagation();
         e.preventDefault();
 
@@ -1300,6 +1303,7 @@ createRotatedControls(angleDiff = 0) {
     }
 
     startDrag(e) {
+        if (Array.from(this.selectedShapes).every(shape => shape?.locked)) return;
         this.isDragging = true;
         isDraggingMultiSelection = true;
         const { x, y } = getSVGCoordsFromMouse(e);
@@ -1621,6 +1625,7 @@ function handleMultiSelectionMouseDown(e) {
             if (multiSelection.selectedShapes.size > 0) {
                 multiSelection.clearSelection();
             }
+            if (clickedShape.locked) return true;
             return false; // Let individual shape handlers manage their own interactions
         }
 
@@ -1669,6 +1674,7 @@ function handleMultiSelectionMouseDown(e) {
             clickedShape.updateSidebar();
         }
 
+        if (clickedShape.locked) return true;
         return false; // Let individual handlers also process for drag setup
     }
 
@@ -1886,17 +1892,19 @@ document.addEventListener('keydown', (e) => {
 function deleteSelectedShapes() {
     if (multiSelection.selectedShapes.size === 0) return;
 
+    const shapesToDelete = Array.from(multiSelection.selectedShapes).filter(shape => !shape?.locked);
+    if (shapesToDelete.length === 0) return;
+
     if (
         Array.isArray(window.shapes) &&
         window.shapes.length > 0 &&
-        multiSelection.selectedShapes.size >= window.shapes.length &&
+        shapesToDelete.length >= window.shapes.length &&
         typeof window.__requestCanvasResetConfirmation === 'function'
     ) {
         window.__requestCanvasResetConfirmation();
         return;
     }
 
-    const shapesToDelete = Array.from(multiSelection.selectedShapes);
     multiSelection.clearSelection();
     const undoBatch = beginUndoBatch();
 
