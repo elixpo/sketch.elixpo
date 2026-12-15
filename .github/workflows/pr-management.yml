@@ -151,13 +151,19 @@ jobs:
               }
             }
 
-            await github.rest.issues.addLabels({
-              owner: context.repo.owner,
-              repo: context.repo.repo,
-              issue_number: pr.number,
-              labels: [...labelsToAdd],
-            });
-            console.log('Labels applied successfully.');
+            // Fork PRs run with a read-only GITHUB_TOKEN, so labeling is
+            // best-effort and must not fail the job.
+            try {
+              await github.rest.issues.addLabels({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                issue_number: pr.number,
+                labels: [...labelsToAdd],
+              });
+              console.log('Labels applied successfully.');
+            } catch (error) {
+              console.log(`Could not apply labels: ${error.message}`);
+            }
 
       - name: Link to issue from branch name
         uses: actions/github-script@f28e40c7f34bde8b3046d885e986cb6290c5673b # v7
