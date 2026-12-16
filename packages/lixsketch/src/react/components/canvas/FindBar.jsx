@@ -126,7 +126,7 @@ export default function FindBar() {
   return (
     <div className="fixed top-14 right-4 z-[1000] font-[lixFont]">
       <div className="flex items-center gap-2 bg-surface-card/95 backdrop-blur-lg border border-border-light rounded-xl px-3 py-2 shadow-xl min-w-[300px]">
-        <i className="bx bx-search text-text-muted text-sm" />
+        <i className="bx bx-search text-text-muted text-sm" aria-hidden="true" />
         <input
           ref={inputRef}
           type="text"
@@ -140,9 +140,14 @@ export default function FindBar() {
 
         <span role="status" aria-live="polite" aria-atomic="true">
           {results.length > 0 && (
-            <span className="text-text-dim text-xs whitespace-nowrap">
-              {activeIndex + 1}/{results.length}
-            </span>
+            <>
+              <span className="sr-only">
+                Match {activeIndex + 1} of {results.length}
+              </span>
+              <span className="text-text-dim text-xs whitespace-nowrap" aria-hidden="true">
+                {activeIndex + 1}/{results.length}
+              </span>
+            </>
           )}
           {query && results.length === 0 && (
             <span className="text-red-400/70 text-xs whitespace-nowrap">
