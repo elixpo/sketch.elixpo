@@ -204,7 +204,9 @@ function applyShapeChanges(shape, changes) {
   if (rejected.length) throw new Error(`Cannot update ${shape.type} fields: ${rejected.join(', ')}`);
   if (shape.type === 'text') {
     const text = changes.text ?? shape.mcpText ?? extractText(shape.groupHTML);
-    return { ...shape, ...createTextShape({ x: changes.x ?? shape.x, y: changes.y ?? shape.y, rotation: changes.rotation ?? shape.rotation, text, fontSize: changes.fontSize ?? shape.mcpFontSize, color: changes.color ?? shape.mcpColor, fontFamily: changes.fontFamily ?? shape.mcpFontFamily }, shape.shapeID), groupId: changes.groupId ?? shape.groupId, parentFrame: changes.parentFrame ?? shape.parentFrame };
+    const groupId = changes.groupId !== undefined ? changes.groupId : shape.groupId;
+    const parentFrame = changes.parentFrame !== undefined ? changes.parentFrame : shape.parentFrame;
+    return { ...shape, ...createTextShape({ x: changes.x ?? shape.x, y: changes.y ?? shape.y, rotation: changes.rotation ?? shape.rotation, text, fontSize: changes.fontSize ?? shape.mcpFontSize, color: changes.color ?? shape.mcpColor, fontFamily: changes.fontFamily ?? shape.mcpFontFamily }, shape.shapeID), groupId, parentFrame };
   }
   const copy = { ...clone(shape), ...clone(changes), shapeID: shape.shapeID, type: shape.type };
   if (changes.options) copy.options = { ...(shape.options || {}), ...normalizeOptions({ ...(shape.options || {}), ...changes.options }) };
