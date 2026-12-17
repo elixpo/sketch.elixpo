@@ -38,6 +38,7 @@ const CANVAS_COMMANDS = [
   { label: 'Align bottom', icon: 'bx-vertical-bottom', section: 'Selection', action: 'align:bottom' },
   { label: 'Distribute horizontally', icon: 'bx-horizontal-center', section: 'Selection', action: 'distribute:horizontal' },
   { label: 'Distribute vertically', icon: 'bx-vertical-center', section: 'Selection', action: 'distribute:vertical' },
+  { label: 'Lock / unlock selection', icon: 'bx-lock-alt', section: 'Selection', shortcut: 'Ctrl+Shift+L', action: 'toggleLock' },
   { label: 'Reset canvas', icon: 'bx-trash', section: 'Editor', shortcut: 'Ctrl+Delete', action: 'resetCanvas' },
   { label: 'Canvas background', icon: 'bx-palette', section: 'Editor', action: 'openMenu' },
 
@@ -265,6 +266,9 @@ export default function CommandPalette() {
           window.multiSelection.clearSelection()
           window.shapes.forEach(shape => window.multiSelection.addShape(shape))
         }
+        break
+      case 'toggleLock':
+        window.__canvasCommands?.toggleLock?.()
         break
       case 'resetCanvas': {
         const serializer = window.__sceneSerializer

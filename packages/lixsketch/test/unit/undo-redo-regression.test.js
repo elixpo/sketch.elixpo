@@ -46,6 +46,7 @@ const {
   pushFrameAttachmentAction,
   pushTransformAction,
   pushAppearanceChangeAction,
+  pushLockChangeAction,
   pushOptionsChangeAction,
   rebindUndoHistory,
   redo,
@@ -578,5 +579,19 @@ describe('undo/redo keyboard shortcuts', () => {
     keydown(e)
     expect(e.preventDefault).not.toHaveBeenCalled()
     expect(shapes).toHaveLength(0)
+  })
+})
+
+describe('lock state undo/redo', () => {
+  beforeEach(() => clearUndoHistory())
+
+  it('restores locked state across undo and redo', () => {
+    const rect = rectangle('lock-rect', 10, 20)
+    rect.locked = true
+    pushLockChangeAction(rect, false, true)
+    undo()
+    expect(rect.locked).toBe(false)
+    redo()
+    expect(rect.locked).toBe(true)
   })
 })

@@ -1035,6 +1035,7 @@ function stopInteracting() {
         let iconShape = null;
         if (typeof shapes !== 'undefined' && Array.isArray(shapes)) {
             iconShape = shapes.find(shape => shape.shapeName === 'icon' && shape.element === selectedIcon);
+            if (iconShape?.locked) return;
             if (iconShape) {
                 iconShape.x = newPos.x;
                 iconShape.y = newPos.y;
@@ -1138,6 +1139,7 @@ function deleteCurrentIcon() {
         let iconShape = null;
         if (typeof shapes !== 'undefined' && Array.isArray(shapes)) {
             iconShape = shapes.find(shape => shape.shapeName === 'icon' && shape.element === selectedIcon);
+            if (iconShape?.locked) return;
             if (iconShape) {
                 const idx = shapes.indexOf(iconShape);
                 if (idx !== -1) shapes.splice(idx, 1);

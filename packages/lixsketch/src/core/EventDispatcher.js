@@ -35,6 +35,7 @@ const shapePointerHandlers = {
 };
 
 function routeShapePointer(phase, event, shape = currentShape) {
+    if (shape?.locked) return false;
     const handler = shapePointerHandlers[shape?.shapeName]?.[phase];
     if (!handler) return false;
     handler(event);
@@ -224,6 +225,9 @@ const handleMainMouseDown = (e) => {
         let handled = false;
 
         // If multi-selection didn't handle it, proceed with shape-specific selection
+        if (currentShape?.locked && (e.target.closest('.anchor') || e.target.closest('.rotate-anchor') || e.target.closest('.rotation-anchor'))) {
+            return;
+        }
         handled = routeShapePointer('down', e);
 
         // If the handler deselected (currentShape cleared) but didn't select something new,
@@ -327,6 +331,7 @@ const handleMainMouseMove = (e) => {
         }
         
         // Shape-specific mouse move handling
+        if (currentShape?.locked) return;
         if (currentShape?.shapeName === 'rectangle') {
             handleMouseMoveRect(e);
         } else if (currentShape?.shapeName === 'arrow') {

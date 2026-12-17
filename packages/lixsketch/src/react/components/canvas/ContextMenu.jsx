@@ -241,7 +241,7 @@ export default function ContextMenu() {
       return
     }
     const shape = targetShape || window.currentShape
-    if (!shape) { close(); return }
+    if (!shape || shape.locked) { close(); return }
     const shapes = window.shapes
 
     // Issue #24 bug #7: frame → orphan children + snapshot for undo
@@ -394,10 +394,21 @@ export default function ContextMenu() {
     selectionShapes.every(s => s.groupId) &&
     groupIdsInSelection.size === 1
 
+  const handleToggleLock = () => {
+    const res = window.__canvasCommands?.toggleLock?.()
+    if (res?.count > 0) {
+      showToast(res.locked ? `Locked ${res.count} shape${res.count === 1 ? '' : 's'}` : `Unlocked ${res.count} shape${res.count === 1 ? '' : 's'}`, { tone: 'info', duration: 1200 })
+    }
+    close()
+  }
+
   const handleCanvasProperties = () => {
     // Toggle shape sidebar / properties via Alt+/
     close()
   }
+
+  const allLocked = selectionShapes.length > 0 && selectionShapes.every((s) => s?.locked)
+  const anyUnlocked = selectionShapes.some((s) => !s?.locked)
 
   // ── Render ─────────────────────────────────────────────────
 
@@ -459,8 +470,9 @@ export default function ContextMenu() {
           )}
 
           <Separator />
+          <MenuItem label={allLocked ? 'Unlock' : 'Lock'} shortcut="Ctrl+Shift+L" onClick={handleToggleLock} />
           <MenuItem label="Duplicate" shortcut="Ctrl+D" onClick={handleDuplicate} />
-          <MenuItem label="Delete" shortcut="Del" danger onClick={handleDeleteShape} />
+          <MenuItem label="Delete" shortcut="Del" danger disabled={!anyUnlocked} onClick={handleDeleteShape} />
         </>
       ) : (
         /* ── Canvas context menu ── */

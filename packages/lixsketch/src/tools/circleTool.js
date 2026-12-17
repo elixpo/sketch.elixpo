@@ -51,6 +51,7 @@ function getSVGCoordsFromMouse(e) {
 
 function deleteCurrentShape() {
     if (currentShape && currentShape.shapeName === 'circle') {
+        if (currentShape.locked) return;
         const idx = shapes.indexOf(currentShape);
         if (idx !== -1) shapes.splice(idx, 1);
         
@@ -68,6 +69,7 @@ function deleteCurrentShape() {
 
 document.addEventListener('keydown', (e) => {
     if (e.key === 'Delete' && currentShape && currentShape.shapeName === 'circle') {
+        if (currentShape.locked) return;
         deleteCurrentShape();
     }
 });

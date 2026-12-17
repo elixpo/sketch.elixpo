@@ -27,6 +27,7 @@ import {
     nudgeDeltaForKey,
     nudgeSelection,
     pasteStyles,
+    toggleLockSelection,
 } from './core/CanvasCommands.js';
 
 // NB: tool names are inlined as string literals below (rather than imported
@@ -236,6 +237,14 @@ export function installEngineShortcuts(engine, options = {}) {
                 if (typeof window.duplicateSelected === 'function') window.duplicateSelected();
                 return;
             }
+            if (key === 'l' && e.shiftKey && !e.altKey) {
+                e.preventDefault();
+                const res = toggleLockSelection(window);
+                if (res.count > 0) {
+                    onToast(res.locked ? `Locked ${res.count} shape${res.count === 1 ? '' : 's'}` : `Unlocked ${res.count} shape${res.count === 1 ? '' : 's'}`, { tone: 'info' });
+                }
+                return;
+            }
             const layerAction = layerActionForShortcut(e);
             if (layerAction) {
                 e.preventDefault();
@@ -289,6 +298,7 @@ export function installEngineShortcuts(engine, options = {}) {
 
             if (window.currentShape) {
                 const shape = window.currentShape;
+                if (shape.locked) return;
                 const shapes = window.shapes;
                 const isFrame = shape.shapeName === 'frame';
                 const isDiagramFrame = isFrame && !!shape._diagramType;

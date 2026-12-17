@@ -39,6 +39,15 @@ function handleElementHighlight(clientX, clientY) {
   if (!elementToHighlight) return;
   if (elementToHighlight.style.pointerEvents === 'none') return;
 
+  if (Array.isArray(window.shapes)) {
+    const owner = window.shapes.find(s =>
+      s.element === elementToHighlight ||
+      s.group === elementToHighlight ||
+      s.wrapper === elementToHighlight
+    );
+    if (owner?.locked) return;
+  }
+
   if (!targetedElements.has(elementToHighlight)) {
       targetedElements.add(elementToHighlight);
       elementToHighlight.setAttribute("data-original-opacity", elementToHighlight.style.opacity || "1");

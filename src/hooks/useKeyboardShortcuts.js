@@ -177,6 +177,14 @@ export default function useKeyboardShortcuts() {
           window.__canvasCommands?.duplicate()
           return
         }
+        if (key === 'l' && e.shiftKey && !e.altKey) {
+          e.preventDefault()
+          const res = window.__canvasCommands?.toggleLock?.()
+          if (res?.count > 0) {
+            showToast(res.locked ? `Locked ${res.count} shape${res.count === 1 ? '' : 's'}` : `Unlocked ${res.count} shape${res.count === 1 ? '' : 's'}`, { tone: 'info', duration: 1200 })
+          }
+          return
+        }
         const layerAction = layerActionForShortcut(e)
         if (layerAction) {
           e.preventDefault()
@@ -253,6 +261,7 @@ export default function useKeyboardShortcuts() {
         // Single shape delete via engine's currentShape
         if (window.currentShape) {
           const shape = window.currentShape
+          if (shape.locked) return
           const shapes = window.shapes
 
           // Remove from shapes array

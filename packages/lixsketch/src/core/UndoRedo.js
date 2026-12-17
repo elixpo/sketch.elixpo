@@ -567,6 +567,22 @@ export function pushAppearanceChangeAction(shape, oldState, newState = null) {
     notifyCollaboration();
 }
 
+/** One undo step for toggling a shape's `locked` flag. */
+export function pushLockChangeAction(shape, oldLocked, newLocked) {
+    if (!shape) return;
+    const prev = Boolean(oldLocked);
+    const next = Boolean(newLocked);
+    if (prev === next) return;
+    undoStack.push({
+        type: 'lockChange',
+        shape,
+        oldLocked: prev,
+        newLocked: next,
+    });
+    redoStack.length = 0;
+    notifyCollaboration();
+}
+
 export function pushLabelChangeAction(shape, oldState, newState = null) {
     if (!shape) return;
     undoStack.push({
@@ -766,6 +782,16 @@ export function undo() {
 
     if (action.type === 'appearanceChange') {
         applyAppearance(action.shape, action.oldState);
+        redoStack.push(action);
+        notifyCollaboration();
+        return;
+    }
+
+    if (action.type === 'lockChange') {
+        action.shape.locked = Boolean(action.oldLocked);
+        if (typeof window !== 'undefined' && window.multiSelection?.selectedShapes?.size > 0) {
+            window.multiSelection.updateControls?.();
+        }
         redoStack.push(action);
         notifyCollaboration();
         return;
@@ -1317,6 +1343,16 @@ export function redo() {
         return;
     }
 
+    if (action.type === 'lockChange') {
+        action.shape.locked = Boolean(action.newLocked);
+        if (typeof window !== 'undefined' && window.multiSelection?.selectedShapes?.size > 0) {
+            window.multiSelection.updateControls?.();
+        }
+        undoStack.push(action);
+        notifyCollaboration();
+        return;
+    }
+
     if (action.type === 'frameTransform') {
         // Handle frame transformation redo
         action.shape.x = action.newPos.x;
@@ -1835,6 +1871,7 @@ window.pushDeleteActionWithAttachments = pushDeleteActionWithAttachments;
 window.pushTransformAction = pushTransformAction;
 window.pushOptionsChangeAction = pushOptionsChangeAction;
 window.pushAppearanceChangeAction = pushAppearanceChangeAction;
+window.pushLockChangeAction = pushLockChangeAction;
 window.pushCreateActionWithAttachments = pushCreateActionWithAttachments;
 window.undo = undo;
 window.redo = redo;
