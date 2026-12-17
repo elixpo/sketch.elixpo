@@ -5,6 +5,7 @@ import useSketchStore from '@/store/useSketchStore'
 import useUIStore from '@/store/useUIStore'
 import { showToast } from '@/utils/toast'
 import { focusDocumentBlock, getShapeDocBlockIds } from '@/utils/docCanvasLinks'
+import AlignDistributeGroup from './AlignDistributeGroup'
 
 // ── Helpers ──────────────────────────────────────────────────
 
@@ -378,6 +379,21 @@ export default function ContextMenu() {
     selectionShapes.every(s => s.groupId) &&
     groupIdsInSelection.size === 1
 
+  // Ctrl+D is duplicate-only now, so detaching lives on the context menu.
+  const detachableArrows = selectionShapes.filter(
+    (shape) => shape.shapeName === 'arrow' && (shape.attachedToStart || shape.attachedToEnd)
+  )
+
+  const handleDetachArrows = () => {
+    if (detachableArrows.length > 0 && typeof window.detachArrows === 'function') {
+      const detached = window.detachArrows(detachableArrows)
+      if (detached > 0) {
+        showToast(`Detached ${detached} arrow${detached === 1 ? '' : 's'}`, { tone: 'success' })
+      }
+    }
+    close()
+  }
+
   const handleCanvasProperties = () => {
     // Toggle shape sidebar / properties via Alt+/
     close()
@@ -425,6 +441,12 @@ export default function ContextMenu() {
           {canUngroup && (
             <MenuItem label="Ungroup" shortcut="Ctrl+Shift+G" onClick={handleUngroup} />
           )}
+          {detachableArrows.length > 0 && (
+            <MenuItem
+              label={detachableArrows.length > 1 ? 'Detach arrows' : 'Detach arrow'}
+              onClick={handleDetachArrows}
+            />
+          )}
 
           <Separator />
           <MenuItem label="Copy to clipboard as PNG" shortcut="Shift+Alt+C" onClick={handleCopyPNG} />
@@ -443,6 +465,16 @@ export default function ContextMenu() {
           <Separator />
           <MenuItem label="Flip horizontal" onClick={() => handleFlip('h')} />
           <MenuItem label="Flip vertical" onClick={() => handleFlip('v')} />
+
+          {selectionShapes.length >= 2 && (
+            <>
+              <Separator />
+              <div className="px-3 py-1 flex items-center justify-between gap-2">
+                <span className="text-[11px] text-text-dim">Align</span>
+                <AlignDistributeGroup canDistribute={selectionShapes.length >= 3} onAction={close} compact />
+              </div>
+            </>
+          )}
 
           <Separator />
           <MenuItem label="Duplicate" shortcut="Ctrl+D" onClick={handleDuplicate} />
