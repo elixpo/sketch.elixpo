@@ -54,6 +54,8 @@ export default function ExportImageModal() {
   const [bgMode, setBgMode] = useState('dark') // 'dark' | 'light' | 'none'
   const [previewUrl, setPreviewUrl] = useState(null)
   const previewRef = useRef(null)
+  const closeButtonRef = useRef(null)
+  const openerRef = useRef(null)
 
   const getBgColor = useCallback(() => {
     if (bgMode === 'dark') return '#121212'
@@ -78,6 +80,28 @@ export default function ExportImageModal() {
 
     return () => { cancelled = true }
   }, [open, bgMode, getBgColor])
+
+  useEffect(() => {
+    if (!open) return
+    const opener = document.activeElement
+    openerRef.current = opener && typeof opener.focus === 'function' ? opener : null
+    closeButtonRef.current?.focus()
+
+    const onKeyDown = (event) => {
+      if (event.key === 'Escape') {
+        event.preventDefault()
+        toggleModal()
+      }
+    }
+    document.addEventListener('keydown', onKeyDown)
+
+    return () => {
+      document.removeEventListener('keydown', onKeyDown)
+      const previous = openerRef.current
+      openerRef.current = null
+      if (previous && previous.isConnected !== false) previous.focus()
+    }
+  }, [open, toggleModal])
 
   if (!open) return null
 
@@ -158,15 +182,20 @@ export default function ExportImageModal() {
       <div
         className="relative bg-surface-card border border-border-light rounded-2xl w-full max-w-[720px] mx-4 overflow-hidden"
         onClick={(e) => e.stopPropagation()}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="export-image-title"
       >
         {/* Header */}
         <div className="flex items-center justify-between px-6 pt-5 pb-3">
-          <h2 className="text-text-primary text-base font-medium">Export Image</h2>
+          <h2 id="export-image-title" className="text-text-primary text-base font-medium">Export Image</h2>
           <button
+            ref={closeButtonRef}
             onClick={toggleModal}
             className="w-7 h-7 flex items-center justify-center rounded-lg text-text-muted hover:text-text-primary hover:bg-surface-hover transition-all duration-200"
+            aria-label="Close modal"
           >
-            <i className="bx bx-x text-xl" />
+            <i className="bx bx-x text-xl" aria-hidden="true" />
           </button>
         </div>
 
@@ -197,8 +226,8 @@ export default function ExportImageModal() {
           <div className="w-[240px] border-l border-border-light p-5 flex flex-col gap-5">
             {/* Background */}
             <div>
-              <p className="text-text-dim text-xs uppercase tracking-wider mb-2">Background</p>
-              <div className="flex items-center gap-1">
+              <p id="export-background-label" className="text-text-dim text-xs uppercase tracking-wider mb-2">Background</p>
+              <div role="group" aria-labelledby="export-background-label" className="flex items-center gap-1">
                 {[
                   { value: 'dark', label: 'Dark', icon: 'bxs-moon' },
                   { value: 'light', label: 'Light', icon: 'bxs-sun' },
@@ -206,14 +235,16 @@ export default function ExportImageModal() {
                 ].map((opt) => (
                   <button
                     key={opt.value}
+                    type="button"
                     onClick={() => setBgMode(opt.value)}
+                    aria-pressed={bgMode === opt.value}
                     className={`flex-1 flex items-center justify-center gap-1 py-1.5 rounded-lg text-xs transition-all duration-200 ${
                       bgMode === opt.value
                         ? 'bg-accent text-text-primary'
                         : 'text-text-muted hover:bg-surface-hover'
                     }`}
                   >
-                    <i className={`bx ${opt.icon} text-xs`} />
+                    <i className={`bx ${opt.icon} text-xs`} aria-hidden="true" />
                     {opt.label}
                   </button>
                 ))}
@@ -222,12 +253,14 @@ export default function ExportImageModal() {
 
             {/* Scale */}
             <div>
-              <p className="text-text-dim text-xs uppercase tracking-wider mb-2">Scale</p>
-              <div className="flex items-center gap-1">
+              <p id="export-scale-label" className="text-text-dim text-xs uppercase tracking-wider mb-2">Scale</p>
+              <div role="group" aria-labelledby="export-scale-label" className="flex items-center gap-1">
                 {SCALES.map((s) => (
                   <button
                     key={s}
+                    type="button"
                     onClick={() => setScale(s)}
+                    aria-pressed={scale === s}
                     className={`flex-1 py-1.5 rounded-lg text-xs transition-all duration-200 ${
                       scale === s
                         ? 'bg-accent text-text-primary'
@@ -248,14 +281,14 @@ export default function ExportImageModal() {
                 onClick={handleExportPNG}
                 className="w-full flex items-center gap-2 px-3 py-2.5 rounded-lg bg-accent-blue hover:bg-accent-blue-hover text-text-primary text-xs transition-all duration-200"
               >
-                <i className="bx bx-image text-sm" />
+                <i className="bx bx-image text-sm" aria-hidden="true" />
                 Export as PNG
               </button>
               <button
                 onClick={handleExportSVG}
                 className="w-full flex items-center gap-2 px-3 py-2.5 rounded-lg bg-surface hover:bg-surface-hover border border-border text-text-secondary text-xs transition-all duration-200"
               >
-                <i className="bx bx-code-alt text-sm" />
+                <i className="bx bx-code-alt text-sm" aria-hidden="true" />
                 Export as SVG
               </button>
             </div>
@@ -268,14 +301,14 @@ export default function ExportImageModal() {
                 onClick={handleCopyPNG}
                 className="w-full flex items-center gap-2 px-3 py-2 rounded-lg text-text-secondary text-xs hover:bg-surface-hover border border-border transition-all duration-200"
               >
-                <i className="bx bx-clipboard text-sm" />
+                <i className="bx bx-clipboard text-sm" aria-hidden="true" />
                 Copy as PNG
               </button>
               <button
                 onClick={handleCopySVG}
                 className="w-full flex items-center gap-2 px-3 py-2 rounded-lg text-text-secondary text-xs hover:bg-surface-hover border border-border transition-all duration-200"
               >
-                <i className="bx bx-copy text-sm" />
+                <i className="bx bx-copy text-sm" aria-hidden="true" />
                 Copy as SVG
               </button>
             </div>
