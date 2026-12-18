@@ -90,6 +90,7 @@ export default function AppMenu() {
   const PREFERENCE_ITEMS = [
     { label: t('prefs.toolLock'), shortcut: 'Q', id: 'toolLock' },
     { label: t('prefs.snapObjects'), shortcut: 'Alt+S', id: 'snapObjects' },
+    { label: 'Snap to grid', id: 'snapGrid' },
     { label: t('menu.showGrid'), shortcut: "Ctrl+'", id: 'toggleGrid' },
     { label: 'Show rulers', shortcut: 'Shift+R', id: 'toggleRulers' },
     { label: t('prefs.zenMode'), shortcut: 'Alt+Z', id: 'zenMode' },
@@ -121,10 +122,12 @@ export default function AppMenu() {
   const zenMode = useSketchStore((s) => s.zenMode)
   const toolLock = useSketchStore((s) => s.toolLock)
   const snapToObjects = useSketchStore((s) => s.snapToObjects)
+  const snapToGrid = useSketchStore((s) => s.snapToGrid)
   const toggleViewMode = useSketchStore((s) => s.toggleViewMode)
   const toggleZenMode = useSketchStore((s) => s.toggleZenMode)
   const toggleToolLock = useSketchStore((s) => s.toggleToolLock)
   const toggleSnapToObjects = useSketchStore((s) => s.toggleSnapToObjects)
+  const toggleSnapToGrid = useSketchStore((s) => s.toggleSnapToGrid)
 
   const isAuthenticated = useAuthStore((s) => s.isAuthenticated)
   const authUser = useAuthStore((s) => s.user)
@@ -308,6 +311,7 @@ export default function AppMenu() {
               const isActive =
                 (item.id === 'toolLock' && toolLock) ||
                 (item.id === 'snapObjects' && snapToObjects) ||
+                (item.id === 'snapGrid' && snapToGrid) ||
                 (item.id === 'toggleGrid' && gridEnabled) ||
                 (item.id === 'toggleRulers' && rulersEnabled) ||
                 (item.id === 'zenMode' && zenMode) ||
@@ -317,6 +321,7 @@ export default function AppMenu() {
               const handleClick = () => {
                 if (item.id === 'toolLock') toggleToolLock()
                 else if (item.id === 'snapObjects') toggleSnapToObjects()
+                else if (item.id === 'snapGrid') toggleSnapToGrid()
                 else if (item.id === 'toggleGrid') toggleGrid()
                 else if (item.id === 'toggleRulers') toggleRulers()
                 else if (item.id === 'zenMode') { toggleZenMode(); closeMenu() }

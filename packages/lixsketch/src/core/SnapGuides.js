@@ -3,6 +3,7 @@
  * to help users align shapes with each other and the viewport.
  */
 
+export const DEFAULT_SNAP_GRID_SIZE = 20;
 const SNAP_THRESHOLD = 6; // pixels — how close before snapping
 const BREAK_THRESHOLD = 12; // pixels — how far mouse must move to break free
 const GUIDE_COLOR = '#ff4444';
@@ -13,6 +14,15 @@ let guideLayer = null;
 // Track active snaps so we can implement break-out
 let activeSnapX = null; // { guideValue, mouseAtSnap }
 let activeSnapY = null;
+// Carry sub-grid remainder during incremental pointer drags so dragging
+// past half a grid step smoothly advances to the next grid line.
+let gridCarryX = 0;
+let gridCarryY = 0;
+
+export function snapValueToGrid(value, gridSize = DEFAULT_SNAP_GRID_SIZE) {
+    const step = Number(gridSize) > 0 ? Number(gridSize) : DEFAULT_SNAP_GRID_SIZE;
+    return Math.round(value / step) * step;
+}
 
 function ensureGuideLayer() {
     if (guideLayer && guideLayer.parentNode) return guideLayer;
@@ -50,7 +60,7 @@ function drawGuide(x1, y1, x2, y2) {
 /**
  * Get the bounding box of a shape in canvas coordinates
  */
-function getShapeBounds(shape) {
+export function getShapeBounds(shape) {
     if (!shape) return null;
 
     const name = shape.shapeName;
@@ -101,6 +111,31 @@ function getShapeBounds(shape) {
             cy: (sy + ey) / 2,
         };
     }
+    if (name === 'freehandStroke' && Array.isArray(shape.points) && shape.points.length > 0) {
+        let left = Infinity;
+        let top = Infinity;
+        let right = -Infinity;
+        let bottom = -Infinity;
+        for (const pt of shape.points) {
+            if (!Array.isArray(pt) || pt.length < 2) continue;
+            const px = Number(pt[0]);
+            const py = Number(pt[1]);
+            if (!Number.isFinite(px) || !Number.isFinite(py)) continue;
+            if (px < left) left = px;
+            if (py < top) top = py;
+            if (px > right) right = px;
+            if (py > bottom) bottom = py;
+        }
+        if (left === Infinity) return null;
+        return {
+            left,
+            top,
+            right,
+            bottom,
+            cx: (left + right) / 2,
+            cy: (top + bottom) / 2,
+        };
+    }
     return null;
 }
 
@@ -138,34 +173,21 @@ function getCanvasGuides() {
  * Uses a break-out system: once snapped, the shape stays on the guide
  * until the mouse moves BREAK_THRESHOLD away, then it breaks free.
  */
-export function calculateSnap(movingShape, shiftKey = false, mouseX, mouseY) {
+export function calculateSnap(movingShape, shiftKey = false, mouseX, mouseY, options = {}) {
     clearGuides();
 
-    const shapes = window.shapes;
-    if (!shapes || !movingShape) return { dx: 0, dy: 0 };
+    const snapToObjects = options.snapToObjects !== false;
+    const snapToGrid = Boolean(options.snapToGrid);
+    const gridSize = Number(options.gridSize) > 0 ? Number(options.gridSize) : DEFAULT_SNAP_GRID_SIZE;
+
+    const shapes = window.shapes || [];
+    if (!movingShape || (!snapToObjects && !snapToGrid)) return { dx: 0, dy: 0 };
 
     const moving = getShapeBounds(movingShape);
     if (!moving) return { dx: 0, dy: 0 };
 
-    // Check if we should break out of an active snap
-    if (activeSnapX && mouseX !== undefined) {
-        if (Math.abs(mouseX - activeSnapX.mouseAtSnap) > BREAK_THRESHOLD) {
-            activeSnapX = null;
-        }
-    }
-    if (activeSnapY && mouseY !== undefined) {
-        if (Math.abs(mouseY - activeSnapY.mouseAtSnap) > BREAK_THRESHOLD) {
-            activeSnapY = null;
-        }
-    }
-
     let snapX = null;
     let snapY = null;
-    let bestDistX = SNAP_THRESHOLD;
-    let bestDistY = SNAP_THRESHOLD;
-
-    const movingXs = [moving.left, moving.cx, moving.right];
-    const movingYs = [moving.top, moving.cy, moving.bottom];
 
     const vb = window.currentViewBox;
     const extendY1 = vb ? vb.y : 0;
@@ -173,94 +195,156 @@ export function calculateSnap(movingShape, shiftKey = false, mouseX, mouseY) {
     const extendX1 = vb ? vb.x : 0;
     const extendX2 = vb ? vb.x + vb.width : 10000;
 
-    let otherShapeCount = 0;
-
-    for (const shape of shapes) {
-        if (shape === movingShape) continue;
-        if (window.multiSelection && window.multiSelection.selectedShapes?.has(shape)) continue;
-
-        const other = getShapeBounds(shape);
-        if (!other) continue;
-        otherShapeCount++;
-
-        const otherXs = [other.left, other.cx, other.right];
-        const otherYs = [other.top, other.cy, other.bottom];
-
-        for (const mx of movingXs) {
-            for (const ox of otherXs) {
-                const dist = Math.abs(mx - ox);
-                if (dist < bestDistX) {
-                    bestDistX = dist;
-                    snapX = { offset: ox - mx, x: ox, extendY1, extendY2 };
-                }
+    if (snapToObjects) {
+        // Check if we should break out of an active snap
+        if (activeSnapX && mouseX !== undefined) {
+            if (Math.abs(mouseX - activeSnapX.mouseAtSnap) > BREAK_THRESHOLD) {
+                activeSnapX = null;
+            }
+        }
+        if (activeSnapY && mouseY !== undefined) {
+            if (Math.abs(mouseY - activeSnapY.mouseAtSnap) > BREAK_THRESHOLD) {
+                activeSnapY = null;
             }
         }
 
-        for (const my of movingYs) {
-            for (const oy of otherYs) {
-                const dist = Math.abs(my - oy);
-                if (dist < bestDistY) {
-                    bestDistY = dist;
-                    snapY = { offset: oy - my, y: oy, extendX1, extendX2 };
-                }
-            }
-        }
-    }
+        let bestDistX = SNAP_THRESHOLD;
+        let bestDistY = SNAP_THRESHOLD;
 
-    // Viewport guides when alone, no snap found, or shift held
-    if (shiftKey || otherShapeCount === 0 || (!snapX && !snapY)) {
-        const canvasGuides = getCanvasGuides();
-        for (const guide of canvasGuides) {
-            const guideXs = [guide.left, guide.cx, guide.right];
-            const guideYs = [guide.top, guide.cy, guide.bottom];
+        const movingXs = [moving.left, moving.cx, moving.right];
+        const movingYs = [moving.top, moving.cy, moving.bottom];
+
+        let otherShapeCount = 0;
+
+        for (const shape of shapes) {
+            if (shape === movingShape) continue;
+            if (window.multiSelection && window.multiSelection.selectedShapes?.has(shape)) continue;
+
+            const other = getShapeBounds(shape);
+            if (!other) continue;
+            otherShapeCount++;
+
+            const otherXs = [other.left, other.cx, other.right];
+            const otherYs = [other.top, other.cy, other.bottom];
 
             for (const mx of movingXs) {
-                for (const gx of guideXs) {
-                    const dist = Math.abs(mx - gx);
+                for (const ox of otherXs) {
+                    const dist = Math.abs(mx - ox);
                     if (dist < bestDistX) {
                         bestDistX = dist;
-                        snapX = { offset: gx - mx, x: gx, extendY1, extendY2 };
+                        snapX = { offset: ox - mx, x: ox, extendY1, extendY2 };
                     }
                 }
             }
+
             for (const my of movingYs) {
-                for (const gy of guideYs) {
-                    const dist = Math.abs(my - gy);
+                for (const oy of otherYs) {
+                    const dist = Math.abs(my - oy);
                     if (dist < bestDistY) {
                         bestDistY = dist;
-                        snapY = { offset: gy - my, y: gy, extendX1, extendX2 };
+                        snapY = { offset: oy - my, y: oy, extendX1, extendX2 };
                     }
                 }
             }
         }
+
+        // Viewport guides when alone, no snap found, or shift held
+        if (shiftKey || otherShapeCount === 0 || (!snapX && !snapY)) {
+            const canvasGuides = getCanvasGuides();
+            for (const guide of canvasGuides) {
+                const guideXs = [guide.left, guide.cx, guide.right];
+                const guideYs = [guide.top, guide.cy, guide.bottom];
+
+                for (const mx of movingXs) {
+                    for (const gx of guideXs) {
+                        const dist = Math.abs(mx - gx);
+                        if (dist < bestDistX) {
+                            bestDistX = dist;
+                            snapX = { offset: gx - mx, x: gx, extendY1, extendY2 };
+                        }
+                    }
+                }
+                for (const my of movingYs) {
+                    for (const gy of guideYs) {
+                        const dist = Math.abs(my - gy);
+                        if (dist < bestDistY) {
+                            bestDistY = dist;
+                            snapY = { offset: gy - my, y: gy, extendX1, extendX2 };
+                        }
+                    }
+                }
+            }
+        }
+    } else {
+        activeSnapX = null;
+        activeSnapY = null;
     }
 
     let dx = 0;
     let dy = 0;
 
     // Apply X snap only if not broken out of a previous X snap
-    if (snapX && !activeSnapX) {
+    if (snapToObjects && snapX && !activeSnapX) {
         dx = snapX.offset;
+        gridCarryX = 0;
         drawGuide(snapX.x, snapX.extendY1, snapX.x, snapX.extendY2);
         if (mouseX !== undefined) {
             activeSnapX = { guideValue: snapX.x, mouseAtSnap: mouseX };
         }
-    } else if (activeSnapX) {
+    } else if (snapToObjects && activeSnapX) {
         // Still in an active snap — hold position by drawing guide but no offset
+        gridCarryX = 0;
         drawGuide(activeSnapX.guideValue, extendY1, activeSnapX.guideValue, extendY2);
+    } else if (snapToGrid) {
+        const rawX = moving.left + gridCarryX;
+        const snappedX = snapValueToGrid(rawX, gridSize);
+        dx = snappedX - moving.left;
+        gridCarryX = rawX - snappedX;
     }
 
-    if (snapY && !activeSnapY) {
+    if (snapToObjects && snapY && !activeSnapY) {
         dy = snapY.offset;
+        gridCarryY = 0;
         drawGuide(snapY.extendX1, snapY.y, snapY.extendX2, snapY.y);
         if (mouseY !== undefined) {
             activeSnapY = { guideValue: snapY.y, mouseAtSnap: mouseY };
         }
-    } else if (activeSnapY) {
+    } else if (snapToObjects && activeSnapY) {
+        gridCarryY = 0;
         drawGuide(extendX1, activeSnapY.guideValue, extendX2, activeSnapY.guideValue);
+    } else if (snapToGrid) {
+        const rawY = moving.top + gridCarryY;
+        const snappedY = snapValueToGrid(rawY, gridSize);
+        dy = snappedY - moving.top;
+        gridCarryY = rawY - snappedY;
     }
 
     return { dx, dy };
+}
+
+export function applyDragSnap(movingShape, event) {
+    if (!movingShape) {
+        clearSnapGuides();
+        return { dx: 0, dy: 0 };
+    }
+    const storeState = window.__sketchStoreApi?.getState?.();
+    const snapToObjects = Boolean(storeState?.snapToObjects);
+    const snapToGrid = Boolean(storeState?.snapToGrid);
+    if (!snapToObjects && !snapToGrid) {
+        clearSnapGuides();
+        return { dx: 0, dy: 0 };
+    }
+    return calculateSnap(
+        movingShape,
+        Boolean(event?.shiftKey),
+        event?.clientX,
+        event?.clientY,
+        {
+            snapToObjects,
+            snapToGrid,
+            gridSize: storeState?.gridSize || DEFAULT_SNAP_GRID_SIZE,
+        }
+    );
 }
 
 /**
@@ -270,4 +354,6 @@ export function clearSnapGuides() {
     clearGuides();
     activeSnapX = null;
     activeSnapY = null;
+    gridCarryX = 0;
+    gridCarryY = 0;
 }

@@ -112,6 +112,7 @@ export default function ContextMenu() {
 
   const gridEnabled = useSketchStore((s) => s.gridEnabled)
   const snapToObjects = useSketchStore((s) => s.snapToObjects)
+  const snapToGrid = useSketchStore((s) => s.snapToGrid)
   const zenMode = useSketchStore((s) => s.zenMode)
   const viewMode = useSketchStore((s) => s.viewMode)
 
@@ -221,6 +222,11 @@ export default function ContextMenu() {
 
   const handleToggleSnap = () => {
     useSketchStore.getState().toggleSnapToObjects()
+    close()
+  }
+
+  const handleToggleSnapToGrid = () => {
+    useSketchStore.getState().toggleSnapToGrid()
     close()
   }
 
@@ -493,6 +499,7 @@ export default function ContextMenu() {
           <Separator />
           <CheckMenuItem label="Toggle grid" shortcut="Ctrl+'" checked={gridEnabled} onClick={handleToggleGrid} />
           <CheckMenuItem label="Snap to objects" shortcut="Alt+S" checked={snapToObjects} onClick={handleToggleSnap} />
+          <CheckMenuItem label="Snap to grid" checked={snapToGrid} onClick={handleToggleSnapToGrid} />
 
           <Separator />
           <MenuItem label="Find on canvas" shortcut="Ctrl+F" onClick={() => { useUIStore.getState().toggleFindBar(); close() }} />
