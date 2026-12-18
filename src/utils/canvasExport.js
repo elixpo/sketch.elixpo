@@ -1,4 +1,12 @@
 import { exportBackground } from '@/utils/canvasBackgrounds'
+import {
+  DEFAULT_EXPORT_PADDING,
+  EXPORT_SCOPES,
+  computeExportViewBox,
+  getSelectedShapesForExport,
+  parseSvgViewBox,
+  pruneSvgCloneToSelection,
+} from '@elixpo/lixsketch/src/core/ExportBounds.js'
 
 const CLEANUP_SELECTOR = [
   '[data-selection]',
@@ -46,16 +54,28 @@ export function getExportBackground(bgMode, currentTheme, canvasBackground) {
   return exportBackground(bgMode, currentTheme, canvasBackground)
 }
 
+export { EXPORT_SCOPES, getSelectedShapesForExport }
+
 /**
  * Clone the visible canvas for export without mutating the live scene.
+ * Supports exporting the whole scene ('content'), current selection
+ * ('selection'), or current viewport ('viewport').
  * Dark/light exports adapt theme-owned black/white strokes. Transparent
  * exports deliberately retain the canvas' current shape colors.
  */
-export function createExportSVG(bgMode, currentTheme, canvasBackground) {
+export function createExportSVG(bgMode, currentTheme, canvasBackground, options = {}) {
   const source = window.svg
   if (!source) return null
 
+  const scope = options?.scope || EXPORT_SCOPES.VIEWPORT
+  const padding = options?.padding ?? DEFAULT_EXPORT_PADDING
+  const selectedShapes = options?.selectedShapes || getSelectedShapesForExport(window)
   const clone = source.cloneNode(true)
+
+  if (scope === EXPORT_SCOPES.SELECTION && selectedShapes.length > 0) {
+    pruneSvgCloneToSelection(clone, source, selectedShapes)
+  }
+
   clone.querySelectorAll(CLEANUP_SELECTOR).forEach((element) => element.remove())
 
   // The live SVG has a CSS background. It otherwise paints over the chosen
@@ -63,21 +83,33 @@ export function createExportSVG(bgMode, currentTheme, canvasBackground) {
   clone.style.background = 'none'
   clone.style.backgroundColor = 'transparent'
 
-  // Grid is viewport UI, not scene content. "None" must contain shapes only.
+  // Grid is viewport UI, not scene content.
   clone.querySelectorAll('[fill="url(#grid-large)"]').forEach((element) => element.remove())
+
+  const exportViewBox = computeExportViewBox({
+    scope,
+    shapes: window.shapes || [],
+    selectedShapes,
+    viewport: parseSvgViewBox(source),
+    padding,
+    win: window,
+  })
+  clone.setAttribute(
+    'viewBox',
+    `${exportViewBox.x} ${exportViewBox.y} ${exportViewBox.width} ${exportViewBox.height}`
+  )
 
   const targetTheme = bgMode === 'dark' || bgMode === 'light' ? bgMode : null
   adaptThemeDefaults(clone, currentTheme, targetTheme)
 
   const background = getExportBackground(bgMode, currentTheme, canvasBackground)
   if (background) {
-    const viewBox = source.viewBox.baseVal
     const rect = document.createElementNS('http://www.w3.org/2000/svg', 'rect')
     rect.setAttribute('data-export-background', bgMode)
-    rect.setAttribute('x', viewBox.x)
-    rect.setAttribute('y', viewBox.y)
-    rect.setAttribute('width', viewBox.width)
-    rect.setAttribute('height', viewBox.height)
+    rect.setAttribute('x', exportViewBox.x)
+    rect.setAttribute('y', exportViewBox.y)
+    rect.setAttribute('width', exportViewBox.width)
+    rect.setAttribute('height', exportViewBox.height)
     rect.setAttribute('fill', background)
     clone.insertBefore(rect, clone.firstChild)
   }
@@ -87,7 +119,7 @@ export function createExportSVG(bgMode, currentTheme, canvasBackground) {
 
 export function renderExportCanvas(svg, scale = 1) {
   return new Promise((resolve, reject) => {
-    const viewBox = window.svg?.viewBox?.baseVal
+    const viewBox = parseSvgViewBox(svg) || parseSvgViewBox(window.svg)
     if (!viewBox || !svg) {
       reject(new Error('Canvas is not ready for export'))
       return

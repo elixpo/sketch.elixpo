@@ -4,10 +4,12 @@ import { useState, useEffect, useRef, useCallback } from 'react'
 import useUIStore from '@/store/useUIStore'
 import useSketchStore from '@/store/useSketchStore'
 import {
+  EXPORT_SCOPES,
   canvasToLosslessPNG,
   createExportSVG,
   downloadBlob,
   getExportBackground,
+  getSelectedShapesForExport,
   renderExportCanvas,
 } from '@/utils/canvasExport'
 
@@ -21,6 +23,8 @@ export default function ExportImageModal() {
 
   const [scale, setScale] = useState(4)
   const [bgMode, setBgMode] = useState(resolvedTheme) // 'dark' | 'light' | 'none'
+  const [scope, setScope] = useState(EXPORT_SCOPES.CONTENT)
+  const [hasSelection, setHasSelection] = useState(false)
   const [previewUrl, setPreviewUrl] = useState(null)
   const previewRef = useRef(null)
 
@@ -29,7 +33,11 @@ export default function ExportImageModal() {
   }, [bgMode, canvasBackground, resolvedTheme])
 
   useEffect(() => {
-    if (open) setBgMode(resolvedTheme)
+    if (!open) return
+    setBgMode(resolvedTheme)
+    const selectionAvailable = getSelectedShapesForExport().length > 0
+    setHasSelection(selectionAvailable)
+    setScope(selectionAvailable ? EXPORT_SCOPES.SELECTION : EXPORT_SCOPES.CONTENT)
   }, [open, resolvedTheme])
 
   // Generate preview whenever settings change
@@ -38,7 +46,7 @@ export default function ExportImageModal() {
     let cancelled = false
 
     const generate = async () => {
-      const clone = createExportSVG(bgMode, resolvedTheme, canvasBackground)
+      const clone = createExportSVG(bgMode, resolvedTheme, canvasBackground, { scope })
       if (!clone) return
       // Preview at 1x for speed
       const canvas = await renderExportCanvas(clone, 1)
@@ -48,12 +56,12 @@ export default function ExportImageModal() {
     generate()
 
     return () => { cancelled = true }
-  }, [open, bgMode, resolvedTheme, canvasBackground])
+  }, [open, bgMode, resolvedTheme, canvasBackground, scope])
 
   if (!open) return null
 
   const handleExportPNG = async () => {
-    const clone = createExportSVG(bgMode, resolvedTheme, canvasBackground)
+    const clone = createExportSVG(bgMode, resolvedTheme, canvasBackground, { scope })
     if (!clone) return
     const canvas = await renderExportCanvas(clone, scale)
     const blob = await canvasToLosslessPNG(canvas)
@@ -62,7 +70,7 @@ export default function ExportImageModal() {
   }
 
   const handleExportSVG = () => {
-    const clone = createExportSVG(bgMode, resolvedTheme, canvasBackground)
+    const clone = createExportSVG(bgMode, resolvedTheme, canvasBackground, { scope })
     if (!clone) return
     const svgData = new XMLSerializer().serializeToString(clone)
     const blob = new Blob([svgData], { type: 'image/svg+xml;charset=utf-8' })
@@ -71,7 +79,7 @@ export default function ExportImageModal() {
   }
 
   const handleCopyPNG = async () => {
-    const clone = createExportSVG(bgMode, resolvedTheme, canvasBackground)
+    const clone = createExportSVG(bgMode, resolvedTheme, canvasBackground, { scope })
     if (!clone) return
     const canvas = await renderExportCanvas(clone, scale)
     const blob = await canvasToLosslessPNG(canvas)
@@ -82,7 +90,7 @@ export default function ExportImageModal() {
   }
 
   const handleCopySVG = () => {
-    const clone = createExportSVG(bgMode, resolvedTheme, canvasBackground)
+    const clone = createExportSVG(bgMode, resolvedTheme, canvasBackground, { scope })
     if (!clone) return
     const svgData = new XMLSerializer().serializeToString(clone)
     navigator.clipboard.writeText(svgData).catch((err) =>
@@ -139,6 +147,34 @@ export default function ExportImageModal() {
 
           {/* Right - Controls */}
           <div className="w-[240px] border-l border-border-light p-5 flex flex-col gap-5">
+            {/* Scope */}
+            <div>
+              <p className="text-text-dim text-xs uppercase tracking-wider mb-2">Area</p>
+              <div className="flex items-center gap-1">
+                {[
+                  { value: EXPORT_SCOPES.CONTENT, label: 'Content', disabled: false },
+                  { value: EXPORT_SCOPES.SELECTION, label: 'Selection', disabled: !hasSelection },
+                  { value: EXPORT_SCOPES.VIEWPORT, label: 'Viewport', disabled: false },
+                ].map((opt) => (
+                  <button
+                    type="button"
+                    key={opt.value}
+                    disabled={opt.disabled}
+                    onClick={() => setScope(opt.value)}
+                    className={`flex-1 py-1.5 rounded-lg text-xs transition-all duration-200 ${
+                      opt.disabled
+                        ? 'text-text-dim/40 cursor-not-allowed'
+                        : scope === opt.value
+                          ? 'bg-accent text-text-primary'
+                          : 'text-text-muted hover:bg-surface-hover'
+                    }`}
+                  >
+                    {opt.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
             {/* Background */}
             <div>
               <p className="text-text-dim text-xs uppercase tracking-wider mb-2">Background</p>
@@ -149,6 +185,7 @@ export default function ExportImageModal() {
                   { value: 'none', label: 'None', icon: 'bx-hide' },
                 ].map((opt) => (
                   <button
+                    type="button"
                     key={opt.value}
                     onClick={() => setBgMode(opt.value)}
                     className={`flex-1 flex items-center justify-center gap-1 py-1.5 rounded-lg text-xs transition-all duration-200 ${
