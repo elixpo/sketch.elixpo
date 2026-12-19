@@ -4,6 +4,8 @@ import { DEFAULT_CANVAS_BACKGROUNDS, canvasBackgroundStorageKey, readCanvasBackg
 const GRID_STORAGE_KEY = 'lixsketch-grid-enabled'
 const RULER_STORAGE_KEY = 'lixsketch-rulers-enabled'
 const RULER_UNIT_STORAGE_KEY = 'lixsketch-ruler-unit'
+const SNAP_OBJECTS_STORAGE_KEY = 'lixsketch-snap-objects'
+const SNAP_GRID_STORAGE_KEY = 'lixsketch-snap-grid'
 
 // Tool enum replaces 15 boolean flags
 export const TOOLS = {
@@ -269,6 +271,7 @@ const useSketchStore = create((set, get) => ({
   zenMode: false,
   toolLock: false,
   snapToObjects: false,
+  snapToGrid: false,
 
   toggleViewMode: () => {
     const entering = !get().viewMode
@@ -302,7 +305,35 @@ const useSketchStore = create((set, get) => ({
     } catch {}
   },
   toggleToolLock: () => set((s) => ({ toolLock: !s.toolLock })),
-  toggleSnapToObjects: () => set((s) => ({ snapToObjects: !s.snapToObjects })),
+  toggleSnapToObjects: () => set((s) => {
+    const snapToObjects = !s.snapToObjects
+    if (typeof window !== 'undefined') {
+      try { localStorage.setItem(SNAP_OBJECTS_STORAGE_KEY, String(snapToObjects)) } catch {}
+    }
+    return { snapToObjects }
+  }),
+  toggleSnapToGrid: () => set((s) => {
+    const snapToGrid = !s.snapToGrid
+    if (typeof window !== 'undefined') {
+      try { localStorage.setItem(SNAP_GRID_STORAGE_KEY, String(snapToGrid)) } catch {}
+    }
+    return { snapToGrid }
+  }),
+  hydrateSnapPreferences: () => {
+    if (typeof window === 'undefined') return
+    try {
+      const savedObjects = localStorage.getItem(SNAP_OBJECTS_STORAGE_KEY)
+      const savedGrid = localStorage.getItem(SNAP_GRID_STORAGE_KEY)
+      const patch = {}
+      if (savedObjects === 'true' || savedObjects === 'false') {
+        patch.snapToObjects = savedObjects === 'true'
+      }
+      if (savedGrid === 'true' || savedGrid === 'false') {
+        patch.snapToGrid = savedGrid === 'true'
+      }
+      if (Object.keys(patch).length > 0) set(patch)
+    } catch {}
+  },
 
   // --- RoughJS refs (set once after mount) ---
   roughCanvas: null,

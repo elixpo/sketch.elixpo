@@ -2,7 +2,7 @@
 import { getThemeForeground as getThemeStroke } from '../utils/themeColors.js';
 // Arrow tool event handlers - extracted from drawArrow.js
 import { pushCreateAction, pushDeleteAction, pushOptionsChangeAction, pushTransformAction, pushFrameAttachmentAction, beginUndoBatch, endUndoBatch } from '../core/UndoRedo.js';
-import { calculateSnap, clearSnapGuides } from '../core/SnapGuides.js';
+import { applyDragSnap, clearSnapGuides } from '../core/SnapGuides.js';
 import { snapToAngle } from '../core/DrawConstraints.js';
 import { normalizeArrowhead } from '../core/ArrowHeads.js';
 
@@ -254,13 +254,9 @@ const handleMouseMove = (e) => {
         hoveredFrameArrow = newHover;
 
         // Snap guides
-        if (window.__sketchStoreApi && window.__sketchStoreApi.getState().snapToObjects) {
-            const snap = calculateSnap(currentShape, e.shiftKey, e.clientX, e.clientY);
-            if (snap.dx || snap.dy) {
-                currentShape.move(snap.dx, snap.dy);
-            }
-        } else {
-            clearSnapGuides();
+        const snap = applyDragSnap(currentShape, e);
+        if (snap.dx || snap.dy) {
+            currentShape.move(snap.dx, snap.dy);
         }
 
         svg.style.cursor = 'grabbing';
