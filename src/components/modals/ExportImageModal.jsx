@@ -10,6 +10,7 @@ import {
   getExportBackground,
   renderExportCanvas,
 } from '@/utils/canvasExport'
+import { getTabFocusTarget, restoreFocus } from '@/utils/dialogFocus'
 
 const SCALES = [1, 2, 4, 8]
 
@@ -24,6 +25,7 @@ export default function ExportImageModal() {
   const [previewUrl, setPreviewUrl] = useState(null)
   const previewRef = useRef(null)
   const closeButtonRef = useRef(null)
+  const dialogRef = useRef(null)
   const openerRef = useRef(null)
 
   const getBgColor = useCallback(() => {
@@ -61,7 +63,17 @@ export default function ExportImageModal() {
     const onKeyDown = (event) => {
       if (event.key === 'Escape') {
         event.preventDefault()
+        event.stopPropagation()
+        event.stopImmediatePropagation()
         toggleModal()
+        return
+      }
+      if (event.key === 'Tab') {
+        const target = getTabFocusTarget(dialogRef.current, document.activeElement, event.shiftKey)
+        if (target && typeof target.focus === 'function') {
+          event.preventDefault()
+          target.focus()
+        }
       }
     }
     document.addEventListener('keydown', onKeyDown)
@@ -70,7 +82,7 @@ export default function ExportImageModal() {
       document.removeEventListener('keydown', onKeyDown)
       const previous = openerRef.current
       openerRef.current = null
-      if (previous && previous.isConnected !== false) previous.focus()
+      restoreFocus(previous)
     }
   }, [open, toggleModal])
 
@@ -123,7 +135,9 @@ export default function ExportImageModal() {
       <div className="absolute inset-0 bg-black/60 backdrop-blur-sm" />
 
       <div
-        className="relative bg-surface-card border border-border-light rounded-2xl w-full max-w-[720px] mx-4 overflow-hidden"
+        ref={dialogRef}
+        tabIndex={-1}
+        className="relative bg-surface-card border border-border-light rounded-2xl w-full max-w-[720px] mx-4 overflow-hidden outline-none"
         onClick={(e) => e.stopPropagation()}
         role="dialog"
         aria-modal="true"
@@ -134,6 +148,7 @@ export default function ExportImageModal() {
           <h2 id="export-image-title" className="text-text-primary text-base font-medium">Export Image</h2>
           <button
             ref={closeButtonRef}
+            type="button"
             onClick={toggleModal}
             className="w-7 h-7 flex items-center justify-center rounded-lg text-text-muted hover:text-text-primary hover:bg-surface-hover transition-all duration-200"
             aria-label="Close modal"
@@ -224,6 +239,7 @@ export default function ExportImageModal() {
             {/* Export buttons */}
             <div className="flex flex-col gap-2">
               <button
+                type="button"
                 onClick={handleExportPNG}
                 className="w-full flex items-center gap-2 px-3 py-2.5 rounded-lg bg-accent-blue hover:bg-accent-blue-hover text-text-primary text-xs transition-all duration-200"
               >
@@ -231,6 +247,7 @@ export default function ExportImageModal() {
                 Export as PNG
               </button>
               <button
+                type="button"
                 onClick={handleExportSVG}
                 className="w-full flex items-center gap-2 px-3 py-2.5 rounded-lg bg-surface hover:bg-surface-hover border border-border text-text-secondary text-xs transition-all duration-200"
               >
@@ -244,6 +261,7 @@ export default function ExportImageModal() {
             {/* Clipboard buttons */}
             <div className="flex flex-col gap-2">
               <button
+                type="button"
                 onClick={handleCopyPNG}
                 className="w-full flex items-center gap-2 px-3 py-2 rounded-lg text-text-secondary text-xs hover:bg-surface-hover border border-border transition-all duration-200"
               >
@@ -251,6 +269,7 @@ export default function ExportImageModal() {
                 Copy as PNG
               </button>
               <button
+                type="button"
                 onClick={handleCopySVG}
                 className="w-full flex items-center gap-2 px-3 py-2 rounded-lg text-text-secondary text-xs hover:bg-surface-hover border border-border transition-all duration-200"
               >
