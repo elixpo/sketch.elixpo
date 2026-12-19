@@ -17,6 +17,5 @@
     "**/dist": true
   },
   "typescript.tsserver.maxTsServerMemory": 4096,
-  "python.terminal.useEnvFile": true
 
 }

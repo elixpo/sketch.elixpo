@@ -12,5 +12,12 @@ export const metadata = {
         description: 'Securely sign in to your LixSketch account and access your workspaces and media.',
         images: ['/og-image.png'],
     },
+    robots:{
+        index: false, 
+        follow: true
+    },
     alternates: { canonical: '/sign-in' },
+}
+export default function SigninLayout({ children }) {
+  return children
 }
