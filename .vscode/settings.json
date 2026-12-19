@@ -16,6 +16,7 @@
     "**/node_modules": true,
     "**/dist": true
   },
-  "typescript.tsserver.maxTsServerMemory": 4096
+  "typescript.tsserver.maxTsServerMemory": 4096,
+  "python.terminal.useEnvFile": true
 
 }
