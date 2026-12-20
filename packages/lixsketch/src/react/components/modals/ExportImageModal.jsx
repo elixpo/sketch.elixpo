@@ -2,26 +2,51 @@
 
 import { useState, useEffect, useRef, useCallback } from 'react'
 import useUIStore from '../../store/useUIStore'
+import {
+  DEFAULT_EXPORT_PADDING,
+  EXPORT_SCOPES,
+  computeExportViewBox,
+  getSelectedShapesForExport,
+  parseSvgViewBox,
+  pruneSvgCloneToSelection,
+} from '../../../core/ExportBounds.js'
 
 const SCALES = [1, 2, 3]
 
-function getCleanSVG() {
+function getCleanSVG(scope = EXPORT_SCOPES.VIEWPORT) {
   const svgEl = window.svg
   if (!svgEl) return null
+  const selectedShapes = getSelectedShapesForExport(window)
   const clone = svgEl.cloneNode(true)
+  if (scope === EXPORT_SCOPES.SELECTION && selectedShapes.length > 0) {
+    pruneSvgCloneToSelection(clone, svgEl, selectedShapes)
+  }
   clone.querySelectorAll(
-    '[data-selection], .selection-handle, .resize-handle, .rotation-handle, .anchor, .rotate-anchor'
+    '[data-selection], .selection-handle, .resize-handle, .rotation-handle, .anchor, .rotate-anchor, .resize-anchor, .rotation-anchor, .selection-outline, [fill="url(#grid-large)"]'
   ).forEach((el) => el.remove())
-  return clone
+
+  const exportViewBox = computeExportViewBox({
+    scope,
+    shapes: window.shapes || [],
+    selectedShapes,
+    viewport: parseSvgViewBox(svgEl),
+    padding: DEFAULT_EXPORT_PADDING,
+    win: window,
+  })
+  clone.setAttribute(
+    'viewBox',
+    `${exportViewBox.x} ${exportViewBox.y} ${exportViewBox.width} ${exportViewBox.height}`
+  )
+  return { clone, viewBox: exportViewBox }
 }
 
-function renderToCanvas(clone, scale, bgColor) {
+function renderToCanvas(clone, viewBox, scale, bgColor) {
   return new Promise((resolve) => {
     const svgData = new XMLSerializer().serializeToString(clone)
-    const vb = window.svg.viewBox.baseVal
+    const vb = viewBox || parseSvgViewBox(clone) || window.svg.viewBox.baseVal
     const canvas = document.createElement('canvas')
-    canvas.width = vb.width * scale
-    canvas.height = vb.height * scale
+    canvas.width = Math.max(1, Math.ceil(vb.width * scale))
+    canvas.height = Math.max(1, Math.ceil(vb.height * scale))
     const ctx = canvas.getContext('2d')
     ctx.scale(scale, scale)
 
@@ -52,6 +77,8 @@ export default function ExportImageModal() {
 
   const [scale, setScale] = useState(2)
   const [bgMode, setBgMode] = useState('dark') // 'dark' | 'light' | 'none'
+  const [scope, setScope] = useState(EXPORT_SCOPES.CONTENT)
+  const [hasSelection, setHasSelection] = useState(false)
   const [previewUrl, setPreviewUrl] = useState(null)
   const previewRef = useRef(null)
 
@@ -61,30 +88,37 @@ export default function ExportImageModal() {
     return null // transparent
   }, [bgMode])
 
+  useEffect(() => {
+    if (!open) return
+    const selectionAvailable = getSelectedShapesForExport().length > 0
+    setHasSelection(selectionAvailable)
+    setScope(selectionAvailable ? EXPORT_SCOPES.SELECTION : EXPORT_SCOPES.CONTENT)
+  }, [open])
+
   // Generate preview whenever settings change
   useEffect(() => {
     if (!open) return
     let cancelled = false
 
     const generate = async () => {
-      const clone = getCleanSVG()
-      if (!clone) return
+      const prepared = getCleanSVG(scope)
+      if (!prepared) return
       // Preview at 1x for speed
-      const canvas = await renderToCanvas(clone, 1, getBgColor())
+      const canvas = await renderToCanvas(prepared.clone, prepared.viewBox, 1, getBgColor())
       if (cancelled || !canvas) return
       setPreviewUrl(canvas.toDataURL('image/png'))
     }
     generate()
 
     return () => { cancelled = true }
-  }, [open, bgMode, getBgColor])
+  }, [open, bgMode, getBgColor, scope])
 
   if (!open) return null
 
   const handleExportPNG = async () => {
-    const clone = getCleanSVG()
-    if (!clone) return
-    const canvas = await renderToCanvas(clone, scale, getBgColor())
+    const prepared = getCleanSVG(scope)
+    if (!prepared) return
+    const canvas = await renderToCanvas(prepared.clone, prepared.viewBox, scale, getBgColor())
     if (!canvas) return
 
     canvas.toBlob((blob) => {
@@ -99,14 +133,16 @@ export default function ExportImageModal() {
   }
 
   const handleExportSVG = () => {
-    const clone = getCleanSVG()
-    if (!clone) return
+    const prepared = getCleanSVG(scope)
+    if (!prepared) return
+    const { clone, viewBox: vb } = prepared
     // Apply background as a rect if needed
     const bg = getBgColor()
     if (bg) {
       const ns = 'http://www.w3.org/2000/svg'
       const rect = document.createElementNS(ns, 'rect')
-      const vb = window.svg.viewBox.baseVal
+      rect.setAttribute('x', vb.x)
+      rect.setAttribute('y', vb.y)
       rect.setAttribute('width', vb.width)
       rect.setAttribute('height', vb.height)
       rect.setAttribute('fill', bg)
@@ -124,9 +160,9 @@ export default function ExportImageModal() {
   }
 
   const handleCopyPNG = async () => {
-    const clone = getCleanSVG()
-    if (!clone) return
-    const canvas = await renderToCanvas(clone, scale, getBgColor())
+    const prepared = getCleanSVG(scope)
+    if (!prepared) return
+    const canvas = await renderToCanvas(prepared.clone, prepared.viewBox, scale, getBgColor())
     if (!canvas) return
 
     canvas.toBlob((blob) => {
@@ -139,9 +175,9 @@ export default function ExportImageModal() {
   }
 
   const handleCopySVG = () => {
-    const clone = getCleanSVG()
-    if (!clone) return
-    const svgData = new XMLSerializer().serializeToString(clone)
+    const prepared = getCleanSVG(scope)
+    if (!prepared) return
+    const svgData = new XMLSerializer().serializeToString(prepared.clone)
     navigator.clipboard.writeText(svgData).catch((err) =>
       console.warn('Clipboard write failed:', err)
     )
@@ -195,6 +231,34 @@ export default function ExportImageModal() {
 
           {/* Right - Controls */}
           <div className="w-[240px] border-l border-border-light p-5 flex flex-col gap-5">
+            {/* Scope */}
+            <div>
+              <p className="text-text-dim text-xs uppercase tracking-wider mb-2">Area</p>
+              <div className="flex items-center gap-1">
+                {[
+                  { value: EXPORT_SCOPES.CONTENT, label: 'Content', disabled: false },
+                  { value: EXPORT_SCOPES.SELECTION, label: 'Selection', disabled: !hasSelection },
+                  { value: EXPORT_SCOPES.VIEWPORT, label: 'Viewport', disabled: false },
+                ].map((opt) => (
+                  <button
+                    type="button"
+                    key={opt.value}
+                    disabled={opt.disabled}
+                    onClick={() => setScope(opt.value)}
+                    className={`flex-1 py-1.5 rounded-lg text-xs transition-all duration-200 ${
+                      opt.disabled
+                        ? 'text-text-dim/40 cursor-not-allowed'
+                        : scope === opt.value
+                          ? 'bg-accent text-text-primary'
+                          : 'text-text-muted hover:bg-surface-hover'
+                    }`}
+                  >
+                    {opt.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
             {/* Background */}
             <div>
               <p className="text-text-dim text-xs uppercase tracking-wider mb-2">Background</p>
@@ -205,6 +269,7 @@ export default function ExportImageModal() {
                   { value: 'none', label: 'None', icon: 'bx-hide' },
                 ].map((opt) => (
                   <button
+                    type="button"
                     key={opt.value}
                     onClick={() => setBgMode(opt.value)}
                     className={`flex-1 flex items-center justify-center gap-1 py-1.5 rounded-lg text-xs transition-all duration-200 ${
