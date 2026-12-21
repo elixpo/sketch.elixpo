@@ -2,6 +2,7 @@ node_modules/
 all_icons/
 .vercel
 .next/
+.next-dev/
 out/
 plans/
 .wrangler
