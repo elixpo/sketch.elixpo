@@ -32,39 +32,54 @@ function RoughCanvas({ className }) {
     if (!canvas) return
 
     let mounted = true
+    let themeObserver
+    let resizeObserver
 
-    async function draw() {
+    async function initialize() {
       const rough = (await import('roughjs')).default
       if (!mounted || !canvas) return
 
-      const ctx = canvas.getContext('2d')
-      const dpr = window.devicePixelRatio || 1
-      canvas.width = canvas.offsetWidth * dpr
-      canvas.height = canvas.offsetHeight * dpr
-      ctx.scale(dpr, dpr)
+      function draw() {
+        const ctx = canvas.getContext('2d')
+        if (!ctx || !canvas.offsetWidth || !canvas.offsetHeight) return
+        const dpr = window.devicePixelRatio || 1
+        canvas.width = canvas.offsetWidth * dpr
+        canvas.height = canvas.offsetHeight * dpr
+        ctx.scale(dpr, dpr)
 
-      const rc = rough.canvas(canvas)
-      const w = canvas.offsetWidth
-      const h = canvas.offsetHeight
-      const ink = '#142018'
-      const blue = '#3a65c7'
-      const orange = '#e76043'
+        const rc = rough.canvas(canvas)
+        const w = canvas.offsetWidth
+        const h = canvas.offsetHeight
+        const ink = document.documentElement.dataset.siteTheme === 'dark' ? '#edf2ed' : '#142018'
+        const blue = '#3a65c7'
+        const orange = '#e76043'
 
-      rc.rectangle(w * 0.18, h * 0.18, 150, 86, { stroke: ink, strokeWidth: 1.5, roughness: 1.8, fill: '#f1c64f', fillStyle: 'hachure', hachureGap: 7 })
-      rc.circle(w * 0.62, h * 0.3, 96, { stroke: blue, strokeWidth: 1.6, roughness: 1.8 })
-      rc.line(w * 0.18 + 150, h * 0.18 + 43, w * 0.62 - 50, h * 0.3, { stroke: ink, strokeWidth: 1.4, roughness: 1.6 })
-      rc.ellipse(w * 0.78, h * 0.74, 150, 70, { stroke: orange, strokeWidth: 1.4, roughness: 2 })
-      rc.rectangle(w * 0.36, h * 0.6, 120, 70, { stroke: ink, strokeWidth: 1.2, roughness: 2.2 })
-      rc.line(w * 0.36 + 120, h * 0.6 + 35, w * 0.78 - 75, h * 0.74, { stroke: blue, strokeWidth: 1.2, roughness: 1.6 })
-      rc.linearPath([
-        [w * 0.1, h * 0.82],
-        [w * 0.2, h * 0.72],
-        [w * 0.26, h * 0.86],
-      ], { stroke: ink, strokeWidth: 1.2, roughness: 2 })
+        rc.rectangle(w * 0.18, h * 0.18, 150, 86, { stroke: ink, strokeWidth: 1.5, roughness: 1.8, fill: '#f1c64f', fillStyle: 'hachure', hachureGap: 7 })
+        rc.circle(w * 0.62, h * 0.3, 96, { stroke: blue, strokeWidth: 1.6, roughness: 1.8 })
+        rc.line(w * 0.18 + 150, h * 0.18 + 43, w * 0.62 - 50, h * 0.3, { stroke: ink, strokeWidth: 1.4, roughness: 1.6 })
+        rc.ellipse(w * 0.78, h * 0.74, 150, 70, { stroke: orange, strokeWidth: 1.4, roughness: 2 })
+        rc.rectangle(w * 0.36, h * 0.6, 120, 70, { stroke: ink, strokeWidth: 1.2, roughness: 2.2 })
+        rc.line(w * 0.36 + 120, h * 0.6 + 35, w * 0.78 - 75, h * 0.74, { stroke: blue, strokeWidth: 1.2, roughness: 1.6 })
+        rc.linearPath([
+          [w * 0.1, h * 0.82],
+          [w * 0.2, h * 0.72],
+          [w * 0.26, h * 0.86],
+        ], { stroke: ink, strokeWidth: 1.2, roughness: 2 })
+      }
+
+      draw()
+      themeObserver = new MutationObserver(draw)
+      themeObserver.observe(document.documentElement, { attributes: true, attributeFilter: ['data-site-theme'] })
+      resizeObserver = new ResizeObserver(draw)
+      resizeObserver.observe(canvas)
     }
 
-    draw()
-    return () => { mounted = false }
+    initialize()
+    return () => {
+      mounted = false
+      themeObserver?.disconnect()
+      resizeObserver?.disconnect()
+    }
   }, [])
 
   return <canvas ref={canvasRef} className={className} />
