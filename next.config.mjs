@@ -17,8 +17,6 @@ if (process.env.NODE_ENV !== 'production') {
 
 /** @type {import('next').NextConfig} */
 const nextConfig = {
-  // Keep development and production builds from sharing generated manifests.
-  distDir: process.env.NODE_ENV === 'development' ? '.next-dev' : '.next',
   reactStrictMode: false,
   transpilePackages: [
     '@elixpo/lixeditor',

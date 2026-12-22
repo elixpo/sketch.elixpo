@@ -73,8 +73,8 @@ html[data-site-theme="dark"] body:not(.canvas-mode) .lx-lead { color: #b7c0b8; }
 html[data-site-theme="dark"] body:not(.canvas-mode) .lx-prose .blog-content > p,
 html[data-site-theme="dark"] body:not(.canvas-mode) .lx-prose .blog-content li { color: #c3ccc4; }
 html[data-site-theme="dark"] body:not(.canvas-mode) .lx-portal:not(:hover),
-html[data-site-theme="dark"] body:not(.canvas-mode) .lx-btn-primary:not(:hover),
-html[data-site-theme="dark"] body:not(.canvas-mode) .lx-btn:not(.lx-btn-primary):hover {
+html[data-site-theme="dark"] body:not(.canvas-mode) .lx-btn-primary:not(:hover):not(:where(.lx-standard *)),
+html[data-site-theme="dark"] body:not(.canvas-mode) .lx-btn:not(.lx-btn-primary):hover:not(:where(.lx-standard *)) {
   color: #000;
 }
 

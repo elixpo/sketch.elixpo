@@ -121,7 +121,7 @@ function AccountMenu({ onOpenChange }) {
         ) : (
           <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-blue-wash text-xs font-bold text-lx-blue">{initials}</span>
         )}
-        <span className="hidden min-w-0 max-w-42 lg:block">
+        <span className="hidden min-w-0 max-w-[168px] lg:block">
           <span className="block truncate text-xs font-medium text-text-primary">{displayName}</span>
           <span className="mt-0.5 block truncate text-[10px] text-text-dim">{user?.email || 'Signed in'}</span>
         </span>
