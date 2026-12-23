@@ -9,7 +9,7 @@ every Elixpo repository.
 
 - **Code** - fix a bug, build a feature, improve performance or accessibility.
 - **Docs** - improve guides, READMEs, or inline comments.
-- **Design & brand** - icons, illustrations, and assets (see `brand/MASCOT.md`).
+- **Design & brand** - icons, illustrations, and assets (see the [canonical elixpo repository](https://github.com/elixpo/elixpo) and [elixpo.com/assets](https://elixpo.com/assets)).
 - **Triage** - reproduce issues, suggest labels, help others in Discussions.
 - **Ideas** - propose features in [GitHub Discussions](https://github.com/orgs/elixpo/discussions).
 - **Google Summer of Code 2027** - Elixpo is applying as a mentoring organisation; see the proposed ideas at [gsoc.elixpo.com](https://gsoc.elixpo.com).
@@ -33,7 +33,7 @@ every Elixpo repository.
 
 ## Tests
 
-Use Node.js 20 or newer and install dependencies from the repository root with `npm install`.
+Use Node.js 22 or newer and install dependencies from the repository root with `npm install`.
 
 Run the complete LixSketch package suite from the repository root:
 
