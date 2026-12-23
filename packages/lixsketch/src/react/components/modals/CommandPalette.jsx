@@ -26,6 +26,8 @@ const CANVAS_COMMANDS = [
   { label: 'Zoom to fit all elements', icon: 'bx-fullscreen', section: 'Editor', shortcut: 'Shift+1', action: 'zoomFit' },
   { label: 'Zoom to selection', icon: 'bx-zoom-in', section: 'Editor', shortcut: 'Shift+2', action: 'zoomToSelection' },
   { label: 'Toggle grid', icon: 'bx-grid-alt', section: 'Editor', shortcut: "Ctrl+'", action: 'toggleGrid' },
+  { label: 'Toggle snap to objects', icon: 'bx-magnet', section: 'Editor', shortcut: 'Alt+S', action: 'toggleSnapToObjects' },
+  { label: 'Toggle snap to grid', icon: 'bx-grid', section: 'Editor', action: 'toggleSnapToGrid' },
   { label: 'Toggle rulers', icon: 'bx-ruler', section: 'Editor', shortcut: 'Shift+R', action: 'toggleRulers' },
   { label: 'Select all', icon: 'bx-select-multiple', section: 'Editor', shortcut: 'Ctrl+A', action: 'selectAll' },
   { label: 'Align left', icon: 'bx-align-left', section: 'Selection', action: 'align:left' },
@@ -234,6 +236,12 @@ export default function CommandPalette() {
       }
       case 'toggleGrid':
         useSketchStore.getState().toggleGrid()
+        break
+      case 'toggleSnapToObjects':
+        useSketchStore.getState().toggleSnapToObjects()
+        break
+      case 'toggleSnapToGrid':
+        useSketchStore.getState().toggleSnapToGrid()
         break
       case 'toggleRulers':
         useSketchStore.getState().toggleRulers()

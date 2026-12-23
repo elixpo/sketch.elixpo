@@ -16,6 +16,7 @@ export default function SVGCanvas() {
   const rulersEnabled = useSketchStore((s) => s.rulersEnabled)
   const rulerUnit = useSketchStore((s) => s.rulerUnit)
   const hydrateRulers = useSketchStore((s) => s.hydrateRulers)
+  const hydrateSnapPreferences = useSketchStore((s) => s.hydrateSnapPreferences)
   const getCursor = useSketchStore((s) => s.getCursor)
   const cursor = getCursor()
 
@@ -84,11 +85,12 @@ export default function SVGCanvas() {
   // Initialize the imperative sketch engine on this SVG element
   useSketchEngine(svgRef, svgReady)
 
-  // Restore the user's grid preference after client hydration.
+  // Restore the user's grid and snap preferences after client hydration.
   useEffect(() => {
     hydrateGrid()
     hydrateRulers()
-  }, [hydrateGrid, hydrateRulers])
+    hydrateSnapPreferences()
+  }, [hydrateGrid, hydrateRulers, hydrateSnapPreferences])
 
   // Expose grid state to engine
   useEffect(() => {
