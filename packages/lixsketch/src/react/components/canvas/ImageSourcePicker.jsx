@@ -1,11 +1,14 @@
 "use client"
 
-import { useState, useEffect, useCallback, useRef } from 'react'
+import { useEffect, useCallback, useRef } from 'react'
 import useUIStore from '../../store/useUIStore'
 import useSketchStore from '../../store/useSketchStore'
+import { restoreFocus } from '../../utils/dialogFocus'
+import { getImagePickerKeyAction } from './imageSourcePickerKey'
 
 export default function ImageSourcePicker() {
   const ref = useRef(null)
+  const itemRefs = useRef([])
   const toggleImageGenerateModal = useUIStore((s) => s.toggleImageGenerateModal)
   const activeTool = useSketchStore((s) => s.activeTool)
   const setActiveTool = useSketchStore((s) => s.setActiveTool)
@@ -47,15 +50,47 @@ export default function ImageSourcePicker() {
     }
 
     const handleKeyDown = (e) => {
-      if (e.key === 'Escape') {
-        setActiveTool('select')
+      const tag = e.target?.tagName?.toLowerCase()
+      if (tag === 'input' || tag === 'textarea' || e.target?.isContentEditable) return
+      if (e.target?.closest?.('[role="dialog"], [role="alertdialog"], [aria-modal="true"]')) return
+
+      const action = getImagePickerKeyAction(e)
+      if (!action) return
+
+      if (action === 'space') {
+        if (ref.current?.contains(e.target)) {
+          e.stopPropagation()
+        }
+        return
       }
-      if (e.key === 'g' || e.key === 'G') {
+
+      if (action === 'tab') {
+        const imageBtn = document.querySelector('button[title="Image (9)"]')
+        if (imageBtn && imageBtn.isConnected !== false && typeof imageBtn.focus === 'function') {
+          imageBtn.focus()
+        }
+        setActiveTool('select')
+        return
+      }
+
+      if (action === 'close') {
+        e.preventDefault()
+        e.stopPropagation()
+        setActiveTool('select')
+        requestAnimationFrame(() => {
+          restoreFocus(document.querySelector('button[title="Image (9)"]'))
+        })
+        return
+      }
+
+      if (action === 'generate') {
         e.preventDefault()
         e.stopPropagation()
         handleGenerateAI()
+        return
       }
-      if (e.key === 'u' || e.key === 'U') {
+
+      if (action === 'upload') {
         e.preventDefault()
         e.stopPropagation()
         handleUpload()
@@ -73,6 +108,29 @@ export default function ImageSourcePicker() {
       document.removeEventListener('keydown', handleKeyDown, true)
     }
   }, [visible, setActiveTool, handleGenerateAI, handleUpload])
+
+  // Move keyboard focus to the first option when the picker opens
+  useEffect(() => {
+    if (!visible) return
+    const frame = requestAnimationFrame(() => {
+      itemRefs.current[0]?.focus()
+    })
+    return () => cancelAnimationFrame(frame)
+  }, [visible])
+
+  const handleMenuKeyDown = (e) => {
+    if (e.ctrlKey || e.metaKey || e.altKey) return
+    if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return
+    const items = itemRefs.current.filter(Boolean)
+    if (items.length === 0) return
+    const currentIndex = items.indexOf(document.activeElement)
+    const nextIndex = e.key === 'ArrowDown'
+      ? (currentIndex + 1) % items.length
+      : (currentIndex <= 0 ? items.length - 1 : currentIndex - 1)
+    e.preventDefault()
+    e.stopPropagation()
+    items[nextIndex]?.focus()
+  }
 
   if (!visible) return null
 
@@ -94,13 +152,22 @@ export default function ImageSourcePicker() {
       className="fixed z-[1100] font-[lixFont]"
       style={{ left: posX, top: posY }}
     >
-      <div className="bg-surface-card border border-border-light rounded-xl p-1.5 shadow-2xl shadow-black/40 flex flex-col gap-1 min-w-[200px]">
+      <div
+        id="image-source-picker-menu"
+        role="menu"
+        aria-label="Image source"
+        onKeyDown={handleMenuKeyDown}
+        className="bg-surface-card border border-border-light rounded-xl p-1.5 shadow-2xl shadow-black/40 flex flex-col gap-1 min-w-[200px]"
+      >
         <button
+          ref={(el) => { itemRefs.current[0] = el }}
+          type="button"
+          role="menuitem"
           onClick={handleGenerateAI}
-          className="flex items-center gap-3 px-3 py-2.5 rounded-lg text-text-muted hover:text-accent-blue hover:bg-surface-hover transition-all group"
+          className="flex items-center gap-3 px-3 py-2.5 rounded-lg text-text-muted hover:text-accent-blue hover:bg-surface-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent transition-all group"
         >
           <div className="w-8 h-8 rounded-lg bg-accent-blue/10 flex items-center justify-center group-hover:bg-accent-blue/20 transition-all">
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="text-accent-blue">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="text-accent-blue" aria-hidden="true">
               <path d="M12 3l1.5 4.5L18 9l-4.5 1.5L12 15l-1.5-4.5L6 9l4.5-1.5L12 3z" />
               <path d="M18 14l1 3 3 1-3 1-1 3-1-3-3-1 3-1 1-3z" />
             </svg>
@@ -115,11 +182,14 @@ export default function ImageSourcePicker() {
         <div className="h-px bg-white/[0.06] mx-2" />
 
         <button
+          ref={(el) => { itemRefs.current[1] = el }}
+          type="button"
+          role="menuitem"
           onClick={handleUpload}
-          className="flex items-center gap-3 px-3 py-2.5 rounded-lg text-text-muted hover:text-text-primary hover:bg-surface-hover transition-all group"
+          className="flex items-center gap-3 px-3 py-2.5 rounded-lg text-text-muted hover:text-text-primary hover:bg-surface-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent transition-all group"
         >
           <div className="w-8 h-8 rounded-lg bg-surface-hover flex items-center justify-center group-hover:bg-surface-active transition-all">
-            <i className="bx bx-upload text-lg" />
+            <i className="bx bx-upload text-lg" aria-hidden="true" />
           </div>
           <div className="flex-1 text-left">
             <div className="text-sm font-medium">Upload from device</div>
