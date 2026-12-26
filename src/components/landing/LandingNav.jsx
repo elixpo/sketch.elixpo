@@ -388,7 +388,6 @@ export default function LandingNav() {
             className="lx-ghost lx-theme-toggle"
           >
             <i className={`bx ${siteTheme === 'dark' ? 'bx-sun' : 'bx-moon'} text-base`} aria-hidden="true" />
-            <span>{siteTheme === 'dark' ? 'Light mode' : 'Dark mode'}</span>
           </button>
           <a
             href={`https://github.com/${GH_REPO}`}
