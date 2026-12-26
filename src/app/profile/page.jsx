@@ -198,11 +198,10 @@ function WorkspaceCard({ workspace, index, onDelete, onMcpAccess }) {
           onClick={handleDelete}
           onMouseLeave={() => setConfirmDelete(false)}
           disabled={deleting}
-          className={`min-w-8 cursor-pointer rounded-lg border px-2 py-1.5 text-[10px] transition-all ${
-            confirmDelete
+          className={`min-w-8 cursor-pointer rounded-lg border px-2 py-1.5 text-[10px] transition-all ${confirmDelete
               ? 'border-red-500/40 bg-red-500/10 text-red-700 hover:bg-red-500/20'
               : 'border-line text-text-dim hover:border-red-500/30 hover:text-red-700'
-          } ${deleting ? 'cursor-not-allowed opacity-50' : ''}`}
+            } ${deleting ? 'cursor-not-allowed opacity-50' : ''}`}
           title={confirmDelete ? 'Click again to confirm' : 'Delete workspace'}
         >
           {deleting ? <i className="bx bx-loader-alt bx-spin text-xs" /> : confirmDelete ? 'Confirm?' : <i className="bx bx-trash text-xs" />}
@@ -456,7 +455,7 @@ export default function ProfilePage() {
                 className={`flex min-w-max flex-1 cursor-pointer items-center justify-center gap-2 rounded-full px-3 py-2 text-xs font-bold transition-colors ${selected
                   ? 'bg-ink text-white'
                   : 'text-muted hover:bg-paper hover:text-ink'
-                }`}
+                  }`}
                 aria-current={selected ? 'page' : undefined}
               >
                 <i className={`bx ${tab.icon} text-sm`} />
@@ -694,70 +693,75 @@ export default function ProfilePage() {
 
             {PAID_PLANS_ENABLED && activeTab === 'billing' && (
               <div className="space-y-4">
-              <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-                <MetricCard icon="bx-grid-alt" label="Workspaces" value={workspaceLimit} detail={`${workspaces.length} currently in use`} />
-                <MetricCard icon="bx-image" label="Images" value={`${perWorkspaceImageLimitMB} MB`} detail="Managed media per workspace" color="#2ECC71" />
-                <MetricCard icon="bx-group" label="Collaboration" value={maxCollaborators} detail="People per realtime room" color="#D99BF0" />
-                <MetricCard icon="bx-file" label="PDF export" value={pdfExport ? 'Included' : 'Not included'} detail="Lossless image export remains available" color="#F2C94C" />
-              </div>
-              <RoughCard color="#8B88E8">
-                <div className="p-5">
-                  <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
-                    <div>
-                      <h2 className="flex items-center gap-2 text-sm font-medium text-text-primary">
-                        <i className="bx bx-credit-card text-lx-blue" />
-                        Billing
-                      </h2>
-                      <p className="mt-2 text-xs leading-5 text-text-dim">
-                        Pro billing is in early access. Viewing plans will not charge you or change your current account.
-                      </p>
-                    </div>
-                    <span className={`w-fit rounded-full border px-2.5 py-1 text-[10px] uppercase tracking-wider ${tierStyle.bg} ${tierStyle.text} ${tierStyle.border}`}>
-                      {tier} plan
-                    </span>
-                  </div>
-                  <div className="mt-5 grid gap-3 border-y border-line py-4 text-xs sm:grid-cols-3">
-                    <div>
-                      <p className="text-text-dim">Workspaces</p>
-                      <p className="mt-1 text-text-secondary">{workspaceLimit}</p>
-                    </div>
-                    <div>
-                      <p className="text-text-dim">Managed images</p>
-                      <p className="mt-1 text-text-secondary">{quotaData?.storage?.limitBytes ? `${Math.round(quotaData.storage.limitBytes / (1024 * 1024))} MB / workspace` : '—'}</p>
-                    </div>
-                    <div>
-                      <p className="text-text-dim">Billing status</p>
-                      <p className="mt-1 text-text-secondary">{tier === 'pro' || tier === 'team' ? 'Early access' : 'No active subscription'}</p>
-                    </div>
-                  </div>
-                  <div className="mt-4 rounded-xl border border-line bg-ink/[0.03] p-3 text-xs">
-                    <div className="flex items-center justify-between gap-3">
-                      <span className="text-text-dim">Next charge</span>
-                      <span className="text-text-secondary">No scheduled charge</span>
-                    </div>
-                    <div className="mt-2 flex items-center justify-between gap-3 border-t border-line pt-2">
-                      <span className="text-text-dim">Invoices</span>
-                      <span className="text-text-secondary">No invoices yet</span>
-                    </div>
-                  </div>
-                  <div className="mt-4 flex flex-wrap gap-2">
-                    <Link href="/pricing" className="cursor-pointer rounded-lg bg-lx-blue px-4 py-2 text-xs text-white hover:bg-lx-blue">
-                      View plans
-                    </Link>
-                    {!isAuthenticated && (
-                      <button type="button" onClick={() => login()} className="cursor-pointer rounded-lg border border-lx-blue/30 px-4 py-2 text-xs text-lx-blue hover:bg-lx-blue/10">
-                        Sign in
-                      </button>
-                    )}
-                  </div>
+                <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+                  <MetricCard icon="bx-grid-alt" label="Workspaces" value={workspaceLimit} detail={`${workspaces.length} currently in use`} />
+                  <MetricCard icon="bx-image" label="Images" value={`${perWorkspaceImageLimitMB} MB`} detail="Managed media per workspace" color="#2ECC71" />
+                  <MetricCard icon="bx-group" label="Collaboration" value={maxCollaborators} detail="People per realtime room" color="#D99BF0" />
+                  <MetricCard icon="bx-file" label="PDF export" value={pdfExport ? 'Included' : 'Not included'} detail="Lossless image export remains available" color="#F2C94C" />
                 </div>
-              </RoughCard>
+                <RoughCard color="#8B88E8">
+                  <div className="p-5">
+                    <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
+                      <div>
+                        <h2 className="flex items-center gap-2 text-sm font-medium text-text-primary">
+                          <i className="bx bx-credit-card text-lx-blue" />
+                          Billing
+                        </h2>
+                        <p className="mt-2 text-xs leading-5 text-text-dim">
+                          Pro billing is in early access. Viewing plans will not charge you or change your current account.
+                        </p>
+                      </div>
+                      <span className={`w-fit rounded-full border px-2.5 py-1 text-[10px] uppercase tracking-wider ${tierStyle.bg} ${tierStyle.text} ${tierStyle.border}`}>
+                        {tier} plan
+                      </span>
+                    </div>
+                    <div className="mt-5 grid gap-3 border-y border-line py-4 text-xs sm:grid-cols-3">
+                      <div>
+                        <p className="text-text-dim">Workspaces</p>
+                        <p className="mt-1 text-text-secondary">{workspaceLimit}</p>
+                      </div>
+                      <div>
+                        <p className="text-text-dim">Managed images</p>
+                        <p className="mt-1 text-text-secondary">{quotaData?.storage?.limitBytes ? `${Math.round(quotaData.storage.limitBytes / (1024 * 1024))} MB / workspace` : '—'}</p>
+                      </div>
+                      <div>
+                        <p className="text-text-dim">Billing status</p>
+                        <p className="mt-1 text-text-secondary">{tier === 'pro' || tier === 'team' ? 'Early access' : 'No active subscription'}</p>
+                      </div>
+                    </div>
+                    <div className="mt-4 rounded-xl border border-line bg-ink/[0.03] p-3 text-xs">
+                      <div className="flex items-center justify-between gap-3">
+                        <span className="text-text-dim">Next charge</span>
+                        <span className="text-text-secondary">No scheduled charge</span>
+                      </div>
+                      <div className="mt-2 flex items-center justify-between gap-3 border-t border-line pt-2">
+                        <span className="text-text-dim">Invoices</span>
+                        <span className="text-text-secondary">No invoices yet</span>
+                      </div>
+                    </div>
+                    <div className="mt-4 flex flex-wrap gap-2">
+                      <Link href="/pricing" className="cursor-pointer rounded-lg bg-lx-blue px-4 py-2 text-xs text-white hover:bg-lx-blue">
+                        View plans
+                      </Link>
+                      {!isAuthenticated && (
+                        <button type="button" onClick={() => login()} className="cursor-pointer rounded-lg border border-lx-blue/30 px-4 py-2 text-xs text-lx-blue hover:bg-lx-blue/10">
+                          Sign in
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                </RoughCard>
               </div>
             )}
           </div>
         )}
       </div>
       {REMOTE_MCP_ENABLED && mcpWorkspace && <McpWorkspaceAccessModal workspace={mcpWorkspace} onClose={() => setMcpWorkspace(null)} onGrantCountChange={handleMcpGrantCountChange} />}
+      <style jsx global>{`
+        html[data-site-theme="dark"] .profile-page nav[aria-label="Profile sections"] button[aria-current="page"] {
+          color: #000 !important;
+        }
+      `}</style>
     </SiteShell>
   )
 }
