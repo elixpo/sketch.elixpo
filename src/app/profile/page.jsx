@@ -759,8 +759,7 @@ export default function ProfilePage() {
       {REMOTE_MCP_ENABLED && mcpWorkspace && <McpWorkspaceAccessModal workspace={mcpWorkspace} onClose={() => setMcpWorkspace(null)} onGrantCountChange={handleMcpGrantCountChange} />}
       <style jsx global>{`
         html[data-site-theme="dark"] .profile-page nav[aria-label="Profile sections"] button[aria-current="page"] {
-          color: #000 !important;
-        }
+          color: #000 !important;}
       `}</style>
     </SiteShell>
   )
