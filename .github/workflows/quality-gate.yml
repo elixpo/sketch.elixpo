@@ -125,6 +125,21 @@ jobs:
           ELIXPO_COMMAND: ${{ steps.manifest.outputs.test_cmd }}
         run: bash -euo pipefail -c "$ELIXPO_COMMAND"
 
+      # ── Browser tests ──────────────────────────────────────────────
+      - name: Install Playwright Chromium
+        if: >-
+          steps.manifest.outputs.exists == 'true'
+          && contains(fromJSON('["nextjs", "software-monorepo", "hosted-service", "incubating-service"]'), steps.manifest.outputs.stack)
+          && hashFiles('packages/lixsketch/vitest.browser.config.js') != ''
+        run: npm exec --workspace @elixpo/lixsketch -- playwright install --with-deps chromium
+
+      - name: Browser tests
+        if: >-
+          steps.manifest.outputs.exists == 'true'
+          && contains(fromJSON('["nextjs", "software-monorepo", "hosted-service", "incubating-service"]'), steps.manifest.outputs.stack)
+          && hashFiles('packages/lixsketch/vitest.browser.config.js') != ''
+        run: npm run test:browser --workspace @elixpo/lixsketch
+
       # ── Build ──────────────────────────────────────────────────────
       - name: Build
         if: >-
