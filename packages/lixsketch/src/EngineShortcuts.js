@@ -100,7 +100,7 @@ const NON_TEXT_INPUT_TYPES = new Set([
 export function isTypingTarget(target) {
     if (!target) return false;
     const tag = (target.tagName || '').toLowerCase();
-    if (tag === 'textarea') return true;
+    if (tag === 'textarea' || tag === 'select') return true;
     if (tag === 'input') {
         // Only text-entry inputs own native undo. Sliders, checkboxes and
         // colour pickers must leave canvas shortcuts available.
