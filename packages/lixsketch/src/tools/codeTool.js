@@ -11,6 +11,7 @@ import {
     updateSelectedElement
 } from '../core/UndoRedo.js';
 import { cleanupAttachments, updateAttachedArrows } from './arrowTool.js';
+import { applyDragSnap, clearSnapGuides } from '../core/SnapGuides.js';
 import { registerRotationAnchor } from '../core/ScreenSpaceControls.js';
 
 
@@ -1357,36 +1358,45 @@ const handleCodeMouseMove = (event) => {
 
     if (isCodeDragging) {
         const currentPoint = getSVGCoordinates(event);
-        const newTranslateX = currentPoint.x - codeDragOffsetX;
-        const newTranslateY = currentPoint.y - codeDragOffsetY;
+        let newTranslateX = currentPoint.x - codeDragOffsetX;
+        let newTranslateY = currentPoint.y - codeDragOffsetY;
 
-        const currentTransform = selectedCodeBlock.transform.baseVal.consolidate();
-        if (currentTransform) {
-            const matrix = currentTransform.matrix;
-            const angle = Math.atan2(matrix.b, matrix.a) * 180 / Math.PI;
+        const applyCodeTransform = (tx, ty) => {
+            const currentTransform = selectedCodeBlock.transform.baseVal.consolidate();
+            if (currentTransform) {
+                const matrix = currentTransform.matrix;
+                const angle = Math.atan2(matrix.b, matrix.a) * 180 / Math.PI;
 
-            const codeElement = selectedCodeBlock.querySelector('text');
-            if (codeElement) {
-                const bbox = codeElement.getBBox();
-                const centerX = bbox.x + bbox.width / 2;
-                const centerY = bbox.y + bbox.height / 2;
+                const codeElement = selectedCodeBlock.querySelector('text');
+                if (codeElement) {
+                    const bbox = codeElement.getBBox();
+                    const centerX = bbox.x + bbox.width / 2;
+                    const centerY = bbox.y + bbox.height / 2;
 
-                selectedCodeBlock.setAttribute('transform',
-                    `translate(${newTranslateX}, ${newTranslateY}) rotate(${angle}, ${centerX}, ${centerY})`
-                );
-            } else {
-                selectedCodeBlock.setAttribute('transform', `translate(${newTranslateX}, ${newTranslateY})`);
+                    selectedCodeBlock.setAttribute('transform',
+                        `translate(${tx}, ${ty}) rotate(${angle}, ${centerX}, ${centerY})`
+                    );
+                    return;
+                }
             }
-        } else {
-            selectedCodeBlock.setAttribute('transform', `translate(${newTranslateX}, ${newTranslateY})`);
+            selectedCodeBlock.setAttribute('transform', `translate(${tx}, ${ty})`);
+        };
+
+        applyCodeTransform(newTranslateX, newTranslateY);
+
+        const codeShape = typeof shapes !== 'undefined' && Array.isArray(shapes)
+            ? shapes.find(shape => shape.shapeName === 'code' && shape.group === selectedCodeBlock)
+            : null;
+        const snap = applyDragSnap(codeShape || { shapeName: 'code', group: selectedCodeBlock }, event);
+        if (snap.dx || snap.dy) {
+            newTranslateX += snap.dx;
+            newTranslateY += snap.dy;
+            applyCodeTransform(newTranslateX, newTranslateY);
         }
 
         // Update frame containment for CodeShape wrapper
-        if (typeof shapes !== 'undefined' && Array.isArray(shapes)) {
-            const codeShape = shapes.find(shape => shape.shapeName === 'code' && shape.group === selectedCodeBlock);
-            if (codeShape) {
-                codeShape.updateFrameContainment();
-            }
+        if (codeShape) {
+            codeShape.updateFrameContainment();
         }
 
         // Update attached arrows during dragging
@@ -1736,6 +1746,7 @@ const handleCodeMouseUp = (event) => {
     isCodeDragging = false;
     isCodeResizing = false;
     isCodeRotating = false;
+    clearSnapGuides();
     currentCodeResizeHandle = null;
     startCodePoint = null;
     startCodeBBox = null;

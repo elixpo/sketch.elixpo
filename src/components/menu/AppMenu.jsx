@@ -127,7 +127,7 @@ export default function AppMenu() {
   const PREFERENCE_ITEMS = [
     { label: t('prefs.toolLock'), shortcut: 'Q', id: 'toolLock' },
     { label: t('prefs.snapObjects'), shortcut: 'Alt+S', id: 'snapObjects' },
-    { label: 'Snap to grid', id: 'snapGrid' },
+    { label: t('prefs.snapGrid'), id: 'snapGrid' },
     { label: t('menu.showGrid'), shortcut: "Ctrl+'", id: 'toggleGrid' },
     { label: 'Show rulers', shortcut: 'Shift+R', id: 'toggleRulers' },
     { label: t('prefs.zenMode'), shortcut: 'Alt+Z', id: 'zenMode' },

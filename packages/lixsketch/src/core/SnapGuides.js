@@ -86,7 +86,37 @@ export function getShapeBounds(shape) {
     }
     if (name === 'text' || name === 'code' || name === 'image' || name === 'icon') {
         const el = shape.group || shape.element;
-        if (!el) return null;
+        if (name === 'text' || name === 'code') {
+            const inner = el?.querySelector?.(name === 'text' ? 'text' : 'foreignObject')
+                || (name === 'code' ? el?.querySelector?.('text') : null)
+                || el;
+            if (!inner || typeof inner.getBBox !== 'function') return null;
+            const bbox = inner.getBBox();
+            const transform = el?.transform?.baseVal?.consolidate?.();
+            const matrix = transform ? transform.matrix : { e: 0, f: 0 };
+            const left = bbox.x + matrix.e;
+            const top = bbox.y + matrix.f;
+            return {
+                left,
+                top,
+                right: left + bbox.width,
+                bottom: top + bbox.height,
+                cx: left + bbox.width / 2,
+                cy: top + bbox.height / 2,
+            };
+        }
+        if (Number.isFinite(shape.x) && Number.isFinite(shape.y) &&
+            Number.isFinite(shape.width) && Number.isFinite(shape.height)) {
+            return {
+                left: shape.x,
+                top: shape.y,
+                right: shape.x + shape.width,
+                bottom: shape.y + shape.height,
+                cx: shape.x + shape.width / 2,
+                cy: shape.y + shape.height / 2,
+            };
+        }
+        if (!el || typeof el.getBBox !== 'function') return null;
         const bbox = el.getBBox();
         return {
             left: bbox.x,
@@ -112,14 +142,16 @@ export function getShapeBounds(shape) {
         };
     }
     if (name === 'freehandStroke' && Array.isArray(shape.points) && shape.points.length > 0) {
+        const ox = Number(shape._moveOffsetX) || 0;
+        const oy = Number(shape._moveOffsetY) || 0;
         let left = Infinity;
         let top = Infinity;
         let right = -Infinity;
         let bottom = -Infinity;
         for (const pt of shape.points) {
             if (!Array.isArray(pt) || pt.length < 2) continue;
-            const px = Number(pt[0]);
-            const py = Number(pt[1]);
+            const px = Number(pt[0]) + ox;
+            const py = Number(pt[1]) + oy;
             if (!Number.isFinite(px) || !Number.isFinite(py)) continue;
             if (px < left) left = px;
             if (py < top) top = py;

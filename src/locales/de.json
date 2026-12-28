@@ -40,6 +40,7 @@
   "prefs": {
     "toolLock": "Werkzeug sperren",
     "snapObjects": "An Objekten ausrichten",
+    "snapGrid": "Am Raster ausrichten",
     "toggleGrid": "Raster umschalten",
     "zenMode": "Zen-Modus",
     "viewMode": "Ansichtsmodus",

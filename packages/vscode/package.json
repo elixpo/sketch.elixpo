@@ -5,7 +5,7 @@
   "version": "5.5.1",
   "author": {
     "name": "Ayushman Bhattacharya",
-    "email": "ayushman@myceli.ai",
+    "email": "elixpoo@gmail.com",
     "url": "https://github.com/elixpo"
   },
   "publisher": "elixpo",
@@ -79,6 +79,7 @@
     "build:engine": "node esbuild.config.js",
     "build:extension": "node esbuild.extension.js",
     "build": "npm run build:engine && npm run build:extension",
+    "test": "node --test test/*.test.js",
     "watch": "npm run build -- --watch",
     "package": "npx @vscode/vsce package --no-dependencies"
   },

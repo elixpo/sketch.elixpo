@@ -94,6 +94,71 @@ describe('SnapGuides freehand bounds and grid snapping', () => {
     expect(getShapeBounds({ shapeName: 'freehandStroke', points: [] })).toBeNull()
   })
 
+  it('includes in-flight _moveOffsetX and _moveOffsetY in freehandStroke bounds and drag snaps', () => {
+    const stroke = {
+      shapeName: 'freehandStroke',
+      points: [
+        [10, 20, 0.5],
+        [70, 50, 0.6],
+        [30, 80, 0.4],
+      ],
+      _moveOffsetX: 25,
+      _moveOffsetY: -10,
+    }
+    expect(getShapeBounds(stroke)).toEqual({
+      left: 35,
+      top: 10,
+      right: 95,
+      bottom: 70,
+      cx: 65,
+      cy: 40,
+    })
+
+    const anchor = { shapeName: 'rectangle', x: 37, y: 200, width: 50, height: 30 }
+    globalThis.window.shapes = [anchor, stroke]
+    globalThis.window.__sketchStoreApi = {
+      getState: vi.fn(() => ({ snapToObjects: true, snapToGrid: true, gridSize: 20 })),
+    }
+
+    // Object guide aligns left (35) to anchor left (37) -> dx = +2; Y snaps to grid (10 -> 20 or 0 -> 0/20, Math.round(10/20)*20 = 20 -> dy = +10).
+    expect(applyDragSnap(stroke, { shiftKey: false, clientX: 35, clientY: 10 })).toEqual({
+      dx: 2,
+      dy: 10,
+    })
+  })
+
+  it('computes world-space bounds for translated text and icon shapes', () => {
+    const textGroup = {
+      querySelector: () => ({ getBBox: () => ({ x: 0, y: -15, width: 80, height: 20 }) }),
+      transform: { baseVal: { consolidate: () => ({ matrix: { e: 120, f: 65 } }) } },
+    }
+    expect(getShapeBounds({ shapeName: 'text', group: textGroup })).toEqual({
+      left: 120,
+      top: 50,
+      right: 200,
+      bottom: 70,
+      cx: 160,
+      cy: 60,
+    })
+
+    const icon = {
+      shapeName: 'icon',
+      x: 40,
+      y: 80,
+      width: 64,
+      height: 64,
+      element: { getBBox: () => ({ x: 0, y: 0, width: 24, height: 24 }) },
+    }
+    expect(getShapeBounds(icon)).toEqual({
+      left: 40,
+      top: 80,
+      right: 104,
+      bottom: 144,
+      cx: 72,
+      cy: 112,
+    })
+  })
+
   it('rounds values to nearest grid step', () => {
     expect(snapValueToGrid(28, DEFAULT_SNAP_GRID_SIZE)).toBe(20)
     expect(snapValueToGrid(31, DEFAULT_SNAP_GRID_SIZE)).toBe(40)

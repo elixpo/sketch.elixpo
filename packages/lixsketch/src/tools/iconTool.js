@@ -1,6 +1,8 @@
 /* eslint-disable */
 // Icon tool event handlers - extracted from icons.js
 import { pushCreateAction, pushDeleteAction, pushTransformAction, pushFrameAttachmentAction } from '../core/UndoRedo.js';
+import { isTypingTarget } from '../EngineShortcuts.js';
+import { applyDragSnap, clearSnapGuides } from '../core/SnapGuides.js';
 import { updateAttachedArrows as updateArrowsForShape, cleanupAttachments } from './arrowTool.js';
 import { registerRotationAnchor } from '../core/ScreenSpaceControls.js';
 
@@ -875,12 +877,6 @@ function dragIcon(event) {
     let newX = x - dragOffsetX;
     let newY = y - dragOffsetY;
 
-    selectedIcon.setAttribute('x', newX);
-    selectedIcon.setAttribute('y', newY);
-
-    selectedIcon.setAttribute('data-shape-x', newX);
-    selectedIcon.setAttribute('data-shape-y', newY);
-
     const width = parseFloat(selectedIcon.getAttribute('width')) || 100;
     const height = parseFloat(selectedIcon.getAttribute('height')) || 100;
     const vbWidth = parseFloat(selectedIcon.getAttribute('data-viewbox-width')) || 24;
@@ -888,12 +884,26 @@ function dragIcon(event) {
     const scale = width / Math.max(vbWidth, vbHeight);
     const localCenterX = width / 2 / scale;
     const localCenterY = height / 2 / scale;
-    
-    selectedIcon.setAttribute('transform', `translate(${newX}, ${newY}) scale(${scale}) rotate(${iconRotation}, ${localCenterX}, ${localCenterY})`);
+
+    const applyIconTransform = (tx, ty) => {
+        selectedIcon.setAttribute('x', tx);
+        selectedIcon.setAttribute('y', ty);
+        selectedIcon.setAttribute('data-shape-x', tx);
+        selectedIcon.setAttribute('data-shape-y', ty);
+        selectedIcon.setAttribute('transform', `translate(${tx}, ${ty}) scale(${scale}) rotate(${iconRotation}, ${localCenterX}, ${localCenterY})`);
+    };
+
+    applyIconTransform(newX, newY);
 
     if (typeof shapes !== 'undefined' && Array.isArray(shapes)) {
         const iconShape = shapes.find(shape => shape.shapeName === 'icon' && shape.element === selectedIcon);
         if (iconShape) {
+            const snap = applyDragSnap(iconShape, event);
+            if (snap.dx || snap.dy) {
+                newX += snap.dx;
+                newY += snap.dy;
+                applyIconTransform(newX, newY);
+            }
             iconShape.x = newX;
             iconShape.y = newY;
             iconShape.updateFrameContainment();
@@ -912,6 +922,7 @@ function stopDrag(event) {
     console.log("stop dragging icon");
     isDragging = false;
     if (window.__iconShapeState) window.__iconShapeState.isDragging = false;
+    clearSnapGuides();
 
     document.removeEventListener('pointermove', dragIcon);
     document.removeEventListener('pointerup', stopDrag);
@@ -1166,6 +1177,7 @@ function deleteCurrentIcon() {
 }
 
 document.addEventListener('keydown', (e) => {
+    if (isTypingTarget(e.target)) return;
     if (e.key === 'Delete' && selectedIcon) {
         deleteCurrentIcon();
     }

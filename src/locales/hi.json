@@ -40,6 +40,7 @@
   "prefs": {
     "toolLock": "टूल लॉक",
     "snapObjects": "ऑब्जेक्ट से स्नैप करें",
+    "snapGrid": "ग्रिड से स्नैप करें",
     "toggleGrid": "ग्रिड चालू/बंद करें",
     "zenMode": "ज़ेन मोड",
     "viewMode": "व्यू मोड",

@@ -1,6 +1,8 @@
 /* eslint-disable */
 // Image tool event handlers - extracted from imageTool.js
 import { pushCreateAction, pushDeleteAction, pushTransformAction, pushFrameAttachmentAction } from '../core/UndoRedo.js';
+import { isTypingTarget } from '../EngineShortcuts.js';
+import { applyDragSnap, clearSnapGuides } from '../core/SnapGuides.js';
 import { updateAttachedArrows as updateArrowsForShape, cleanupAttachments } from './arrowTool.js';
 import { compressImage } from '../utils/imageCompressor.js';
 import { isAllowedImage, IMAGE_ACCEPT_ATTR } from '../utils/allowedImageTypes.js';
@@ -1044,24 +1046,32 @@ function dragImage(event) {
     let newX = x - dragOffsetX;
     let newY = y - dragOffsetY;
 
-    selectedImage.setAttribute('x', newX);
-    selectedImage.setAttribute('y', newY);
+    const imgWidth = parseFloat(selectedImage.getAttribute('width'));
+    const imgHeight = parseFloat(selectedImage.getAttribute('height'));
+    const applyImageTransform = (tx, ty) => {
+        selectedImage.setAttribute('x', tx);
+        selectedImage.setAttribute('y', ty);
+        selectedImage.setAttribute('data-shape-x', tx);
+        selectedImage.setAttribute('data-shape-y', ty);
+        const newCenterX = tx + imgWidth / 2;
+        const newCenterY = ty + imgHeight / 2;
+        selectedImage.setAttribute('transform', `rotate(${imageRotation}, ${newCenterX}, ${newCenterY})`);
+    };
 
-    // Update data attributes for arrow attachment
-    selectedImage.setAttribute('data-shape-x', newX);
-    selectedImage.setAttribute('data-shape-y', newY);
-
-    // Reapply the rotation transform with the new position
-    const newCenterX = newX + parseFloat(selectedImage.getAttribute('width')) / 2;
-    const newCenterY = newY + parseFloat(selectedImage.getAttribute('height')) / 2;
-    selectedImage.setAttribute('transform', `rotate(${imageRotation}, ${newCenterX}, ${newCenterY})`);
+    applyImageTransform(newX, newY);
 
     // Update frame containment for ImageShape wrapper
-    if (typeof shapes !== 'undefined' && Array.isArray(shapes)) {
-        const imageShape = shapes.find(shape => shape.shapeName === 'image' && shape.element === selectedImage);
-        if (imageShape) {
-            imageShape.updateFrameContainment();
-        }
+    const imageShape = typeof shapes !== 'undefined' && Array.isArray(shapes)
+        ? shapes.find(shape => shape.shapeName === 'image' && shape.element === selectedImage)
+        : null;
+    const snap = applyDragSnap(imageShape || { shapeName: 'image', element: selectedImage }, event);
+    if (snap.dx || snap.dy) {
+        newX += snap.dx;
+        newY += snap.dy;
+        applyImageTransform(newX, newY);
+    }
+    if (imageShape) {
+        imageShape.updateFrameContainment();
     }
 
     // Update attached arrows during drag
@@ -1073,6 +1083,7 @@ function dragImage(event) {
 }
 
 function stopDrag(event) {
+    clearSnapGuides();
     stopInteracting(); // Call the combined stop function
     document.removeEventListener('pointerup', stopDrag); // Remove the global mouseup listener
 }
@@ -1370,6 +1381,7 @@ function deleteCurrentImage() {
 }
 
 document.addEventListener('keydown', (e) => {
+    if (isTypingTarget(e.target)) return;
     if (e.key === 'Delete' && selectedImage) {
         deleteCurrentImage();
     }
