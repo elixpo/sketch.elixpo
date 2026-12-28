@@ -224,13 +224,17 @@ export default function Toolbar() {
           )
         }
 
+        const isImageTool = item.tool === TOOLS.IMAGE
         return (
           <button
             key={item.tool}
             type="button"
             title={item.title}
             aria-label={item.title}
-            aria-pressed={isActive}
+            aria-pressed={isImageTool ? undefined : isActive}
+            aria-haspopup={isImageTool ? 'menu' : undefined}
+            aria-expanded={isImageTool ? isActive : undefined}
+            aria-controls={isImageTool && isActive ? 'image-source-picker-menu' : undefined}
             onClick={() => setActiveTool(item.tool)}
             className={`relative w-[38px] h-[32px] flex items-center justify-center rounded-lg transition-all duration-200 ${focusRing} ${
               isActive

@@ -187,12 +187,18 @@ export default function Toolbar() {
           )
         }
 
+        const isImageTool = item.tool === TOOLS.IMAGE
         return (
           <button
             key={item.tool}
+            type="button"
             title={item.title}
+            aria-label={isImageTool ? item.title : undefined}
+            aria-haspopup={isImageTool ? 'menu' : undefined}
+            aria-expanded={isImageTool ? isActive : undefined}
+            aria-controls={isImageTool && isActive ? 'image-source-picker-menu' : undefined}
             onClick={() => setActiveTool(item.tool)}
-            className={`relative w-[38px] h-[32px] flex items-center justify-center rounded-lg transition-all duration-200 ${
+            className={`relative w-[38px] h-[32px] flex items-center justify-center rounded-lg transition-all duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 focus-visible:ring-offset-surface ${
               isActive
                 ? 'bg-accent-blue/20 text-accent-blue'
                 : 'text-text-muted hover:text-text-primary hover:bg-surface-hover'
