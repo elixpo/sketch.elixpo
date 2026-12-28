@@ -8,6 +8,7 @@ import { WORKER_URL } from '@/store/useAuthStore'
 import useAuthStore from '@/store/useAuthStore'
 import { getSessionID } from '@/hooks/useSessionID'
 import { encrypt, generateKey } from '@/utils/encryption'
+import { isRemoteCursorOnly } from '@/utils/canvasMutations'
 import { useProfileStore } from '@/hooks/useGuestProfile'
 import {
   gcLocalScenes,
@@ -72,6 +73,11 @@ export function markSceneLoaded() {
   // The loaded scene may differ from what this tab last uploaded (remote
   // agent edit, cloud reconcile), so the next cloud save must not be skipped.
   _lastCloudFingerprint.clear()
+}
+
+function isConnectedToRoom() {
+  const { roomId, connected } = useCollabStore.getState()
+  return !!(roomId && connected)
 }
 
 function markCanvasDirty() {
@@ -246,9 +252,10 @@ async function saveToDb({ force = false, keepalive = false } = {}) {
 
     // Use the in-memory JSON of the last local save when the canvas has
     // not changed since; previously this re-read and LZ-decompressed the
-    // whole localStorage buffer on every cloud sync.
+    // whole localStorage buffer on every cloud sync. An explicit save
+    // (force) always serializes the canvas as it is now.
     let sceneJSON
-    if (_lastSnapshot && !_tracker.isDirty()) {
+    if (!force && _lastSnapshot && !_tracker.isDirty()) {
       sceneJSON = _lastSnapshot.json
     } else {
       const snapshot = takeSnapshot()
@@ -334,7 +341,7 @@ async function saveToDb({ force = false, keepalive = false } = {}) {
  * Saves to localStorage first, then pushes to DB.
  */
 export async function triggerCloudSync() {
-  await saveToLocalStorage()
+  await saveToLocalStorage({ force: true })
   const ok = await saveToDb({ force: true })
   if (ok) showSaveToast()
   return ok
@@ -354,9 +361,13 @@ export async function triggerCloudSync() {
 export default function useAutoSave() {
   const roomId = useCollabStore((s) => s.roomId)
   const connected = useCollabStore((s) => s.connected)
+  const isAdmin = useCollabStore((s) => s.isAdmin)
   const hasRestored = useRef(false)
 
   const isInRoom = !!(roomId && connected)
+  // Everyone in a room holds the same scene, so only its owner uploads it
+  // automatically; otherwise clients would race on the cloud revision.
+  const canAutoSyncToCloud = !isInRoom || isAdmin
 
   // ──────────────────────────────────────────────────────
   // 1. RESTORE: localStorage fast path → cloud fallback
@@ -585,14 +596,17 @@ export default function useAutoSave() {
   // 2. AUTO-SAVE ON EVERY CANVAS CHANGE (debounced)
   //    MutationObserver catches all DOM changes; mouseup catches
   //    the end of draw/move/resize operations.
+  //    Stays active in a live room: the room server only relays edits,
+  //    it does not save them to the workspace.
   // ──────────────────────────────────────────────────────
   useEffect(() => {
-    if (isInRoom) return
-
     let hasWarnedAboutEditingPublished = false
     const runSave = () => {
       const ui = useUIStore.getState()
-      if (ui.templateSlug && !hasWarnedAboutEditingPublished) {
+      // Not in a room: a collaborator's edit must not open this dialog
+      // (or reload the page) for the owner. Automatic cloud sync skips
+      // templates there, so the published copy is not changed unasked.
+      if (ui.templateSlug && !hasWarnedAboutEditingPublished && !isConnectedToRoom()) {
         hasWarnedAboutEditingPublished = true
         const proceed = window.confirm(
           "This workspace is published as a public template. Any edits you make will update the source template, but existing forks and clones of this template will not receive these updates. Do you want to proceed?"
@@ -618,10 +632,13 @@ export default function useAutoSave() {
     })
     window.__flushLocalSave = () => scheduler.flush()
 
-    const onMutations = () => {
+    const onCanvasChange = () => {
       if (window.__applyingAgentScene) return
       markCanvasDirty()
       scheduler.schedule()
+    }
+    const onMutations = (records) => {
+      if (!isRemoteCursorOnly(records)) onCanvasChange()
     }
 
     let waitTimer = null
@@ -633,7 +650,7 @@ export default function useAutoSave() {
       const observer = new MutationObserver(onMutations)
       observer.observe(svg, { childList: true, subtree: true, attributes: true })
       _canvasObserver = observer
-      svg.addEventListener('mouseup', onMutations)
+      svg.addEventListener('mouseup', onCanvasChange)
 
       observerRef.current = { observer, svg }
     }
@@ -646,19 +663,17 @@ export default function useAutoSave() {
       if (window.__flushLocalSave) delete window.__flushLocalSave
       if (observerRef.current) {
         observerRef.current.observer.disconnect()
-        observerRef.current.svg.removeEventListener('mouseup', onMutations)
+        observerRef.current.svg.removeEventListener('mouseup', onCanvasChange)
         if (_canvasObserver === observerRef.current.observer) _canvasObserver = null
       }
     }
-  }, [isInRoom])
+  }, [])
 
   // ──────────────────────────────────────────────────────
   // 3. LOCALSTORAGE BUFFER: constant updates (every 3s + beforeunload)
   //    Includes zoom level and canvas pan state
   // ──────────────────────────────────────────────────────
   useEffect(() => {
-    if (isInRoom) return
-
     // Safety net only: saveToLocalStorage() returns immediately when the
     // canvas is clean, so an idle canvas costs nothing here.
     const interval = setInterval(() => saveToLocalStorage(), LOCAL_BUFFER_INTERVAL)
@@ -675,21 +690,26 @@ export default function useAutoSave() {
       window.removeEventListener('pagehide', handleUnload)
       saveToLocalStorage({ sync: true }) // final save on cleanup (SPA navigation)
     }
-  }, [isInRoom])
+  }, [])
 
   // ──────────────────────────────────────────────────────
   // 4. DB SYNC: every 5 min + back button + page close + canvas switch
   //    Rate limited to 2 saves per minute
   // ──────────────────────────────────────────────────────
   useEffect(() => {
-    if (isInRoom) return
+    if (!canAutoSyncToCloud) return
     if (!WORKER_URL) return
+
+    const autoSyncToCloud = (options) => {
+      if (isConnectedToRoom() && useUIStore.getState().templateSlug) return
+      saveToDb(options)
+    }
 
     // Periodic sync every 5 minutes
     const interval = setInterval(() => {
       const shapes = window.shapes
       if (!shapes || shapes.length === 0) return
-      saveToDb()
+      autoSyncToCloud()
     }, CLOUD_SYNC_INTERVAL)
 
     // Page close: encryption is async, so the cloud copy is pushed on
@@ -700,7 +720,7 @@ export default function useAutoSave() {
     // Save on back/forward navigation (popstate)
     const handlePopState = () => {
       saveToLocalStorage({ sync: true })
-      saveToDb()
+      autoSyncToCloud()
     }
     window.addEventListener('popstate', handlePopState)
 
@@ -708,7 +728,7 @@ export default function useAutoSave() {
     const handleVisibilityChange = () => {
       if (document.visibilityState === 'hidden') {
         saveToLocalStorage()
-        saveToDb({ keepalive: true })
+        autoSyncToCloud({ keepalive: true })
       }
     }
     document.addEventListener('visibilitychange', handleVisibilityChange)
@@ -718,7 +738,7 @@ export default function useAutoSave() {
       window.removeEventListener('popstate', handlePopState)
       document.removeEventListener('visibilitychange', handleVisibilityChange)
     }
-  }, [isInRoom])
+  }, [canAutoSyncToCloud])
 
   // ──────────────────────────────────────────────────────
   // 5. NEW WORKSPACE: save immediately on creation
