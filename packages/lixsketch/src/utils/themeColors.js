@@ -18,6 +18,11 @@ export const THEME_INK = Object.freeze({
   dark: '#e3e3e8',
 })
 
+export const THEME_BLUE = Object.freeze({
+  light: '#2f54a8',
+  dark: '#91adff',
+})
+
 const LEGACY_THEME_COLORS = [
   '#000', '#000000', 'black',
   '#fff', '#ffffff', 'white',
@@ -78,7 +83,12 @@ export function getThemeForeground() {
 export function getStrokeSwatches(resolved) {
   const theme = resolveThemeName(resolved)
   const other = theme === 'light' ? 'dark' : 'light'
-  return [THEME_INK[theme], THEME_INK[other], ...STROKE_SWATCHES]
+  return [
+    THEME_INK[theme],
+    THEME_INK[other],
+    THEME_BLUE[theme],
+    ...STROKE_SWATCHES.filter((color) => normalizeColor(color) !== '#1971c2'),
+  ]
 }
 
 /**

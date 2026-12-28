@@ -46,12 +46,12 @@ function RoughCanvas({ className }) {
       const rc = rough.canvas(canvas)
       const w = canvas.offsetWidth
       const h = canvas.offsetHeight
-      const ink = '#142018'
-      const blue = '#3a65c7'
+      const ink = '#2f54a8'
+      const blue = '#2f54a8'
       const orange = '#e76043'
 
-      rc.rectangle(w * 0.18, h * 0.18, 150, 86, { stroke: ink, strokeWidth: 1.5, roughness: 1.8, fill: '#f1c64f', fillStyle: 'hachure', hachureGap: 7 })
-      rc.circle(w * 0.62, h * 0.3, 96, { stroke: blue, strokeWidth: 1.6, roughness: 1.8 })
+      rc.rectangle(w * 0.18, h * 0.18, 150, 86, { stroke: ink, strokeWidth: 1.5, roughness: 1.8, fill: '#B5961B', fillStyle: 'hachure', hachureGap: 7 })
+      rc.circle(w * 0.62, h * 0.3, 96, { stroke: orange, strokeWidth: 1.6, roughness: 1.8 })
       rc.line(w * 0.18 + 150, h * 0.18 + 43, w * 0.62 - 50, h * 0.3, { stroke: ink, strokeWidth: 1.4, roughness: 1.6 })
       rc.ellipse(w * 0.78, h * 0.74, 150, 70, { stroke: orange, strokeWidth: 1.4, roughness: 2 })
       rc.rectangle(w * 0.36, h * 0.6, 120, 70, { stroke: ink, strokeWidth: 1.2, roughness: 2.2 })
@@ -89,7 +89,7 @@ function ToolbarPreview() {
       {tools.map((tool, i) => (
         <div
           key={tool.label}
-          className={`flex h-9 w-9 items-center justify-center rounded-xl ${i === 2 ? 'bg-ink text-white' : 'text-muted'}`}
+          className={`flex h-9 w-9 items-center justify-center rounded-xl ${i === 2 ? 'bg-black text-white' : 'text-muted'}`}
           title={tool.label}
         >
           <i className={`bx ${tool.icon} text-lg`} />
