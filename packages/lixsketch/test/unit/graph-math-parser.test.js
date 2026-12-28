@@ -32,6 +32,15 @@ describe('GraphMathParser', () => {
     expect(fn(1)).toBeNaN()
   })
 
+  it.each(['x +', '()', '2(x + 1', 'sin(x, 2)', 'x) + 1'])('rejects malformed expressions: %s', (input) => {
+    expect(parseExpression(input)).toBeNull()
+    expect(isValidExpression(input)).toBe(false)
+  })
+
+  it('accepts valid expressions outside their domain at both validation points', () => {
+    expect(parseExpression('sqrt(x - 2)')(6)).toBe(2)
+  })
+
   it.each([null, undefined, 42, '', '   ', '😀'])('rejects empty or unsupported input: %s', (input) => {
     expect(parseExpression(input)).toBeNull()
     expect(isValidExpression(input)).toBe(false)
