@@ -1,6 +1,7 @@
 /* eslint-disable */
 // Image tool event handlers - extracted from imageTool.js
 import { pushCreateAction, pushDeleteAction, pushTransformAction, pushFrameAttachmentAction } from '../core/UndoRedo.js';
+import { isTypingTarget } from '../EngineShortcuts.js';
 import { updateAttachedArrows as updateArrowsForShape, cleanupAttachments } from './arrowTool.js';
 import { compressImage } from '../utils/imageCompressor.js';
 import { isAllowedImage, IMAGE_ACCEPT_ATTR } from '../utils/allowedImageTypes.js';
@@ -1370,6 +1371,7 @@ function deleteCurrentImage() {
 }
 
 document.addEventListener('keydown', (e) => {
+    if (isTypingTarget(e.target)) return;
     if (e.key === 'Delete' && selectedImage) {
         deleteCurrentImage();
     }
