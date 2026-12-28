@@ -360,4 +360,23 @@ const useUIStore = create((set, get) => ({
   }
 }))
 
+export function hasBlockingStoreModal(state) {
+  return Boolean(
+    state?.saveModalOpen ||
+    state?.aiModalOpen ||
+    state?.commandPaletteOpen ||
+    state?.exportImageModalOpen ||
+    state?.canvasPropertiesOpen ||
+    state?.imageGenerateModalOpen
+  )
+}
+
+export function hasBlockingModalOpen(uiStore = useUIStore.getState()) {
+  if (hasBlockingStoreModal(uiStore)) return true
+  return Boolean(
+    typeof document !== 'undefined' &&
+    document.querySelector('[role="dialog"][aria-modal="true"], [role="alertdialog"][aria-modal="true"]')
+  )
+}
+
 export default useUIStore
