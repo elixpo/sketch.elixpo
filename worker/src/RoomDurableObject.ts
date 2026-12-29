@@ -205,7 +205,7 @@ export class RoomDurableObject {
       }
     }
 
-    const roomCreated = await this.ensureRoomState(roomId, userId, authSession?.userId || null, clientIp, workspaceName);
+    let roomCreated = await this.ensureRoomState(roomId, userId, authSession?.userId || null, clientIp, workspaceName);
 
     // A workspace always maps to the same room, so its owner must be able to
     // start a new session after the previous one expired. Nobody else can.
