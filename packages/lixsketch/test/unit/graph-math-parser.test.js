@@ -82,4 +82,30 @@ describe('GraphMathParser', () => {
     expect(parseExpression('SQRT(x)')(9)).toBe(3)
     expect(parseExpression('2Sin(x)')(Math.PI / 2)).toBeCloseTo(2)
   })
+
+  it.each([
+    [-3, -4],
+    [0, 2],
+    [1, 4],
+    [2.5, 7],
+  ])('evaluates 2(x + 1) as implicit multiplication at x=%s', (x, expected) => {
+    expect(parseExpression('2(x + 1)')(x)).toBeCloseTo(expected)
+  })
+
+  it.each([
+    [-3, 8],
+    [0, -1],
+    [1, 0],
+    [2.5, 5.25],
+  ])('evaluates (x + 1)(x - 1) as implicit multiplication at x=%s', (x, expected) => {
+    expect(parseExpression('(x + 1)(x - 1)')(x)).toBeCloseTo(expected)
+  })
+
+  it.each([
+    [0, 0],
+    [Math.PI / 2, 1],
+    [Math.PI, 0],
+  ])('evaluates sin(x) as a function call, not multiplication, at x=%s', (x, expected) => {
+    expect(parseExpression('sin(x)')(x)).toBeCloseTo(expected)
+  })
 })
