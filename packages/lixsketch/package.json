@@ -82,7 +82,7 @@
     }
   },
   "devDependencies": {
-    "@vitest/browser": "3.2.4",
+    "@vitest/browser": "3.2.7",
     "esbuild": "^0.24.0",
     "lz-string": "^1.5.0",
     "playwright": "1.65.2",
