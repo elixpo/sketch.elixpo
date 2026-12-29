@@ -1339,8 +1339,9 @@ function deleteCurrentImage() {
             }
         }
 
+        let idx = -1;
         if (imageShape) {
-            const idx = shapes.indexOf(imageShape);
+            idx = shapes.indexOf(imageShape);
             if (idx !== -1) shapes.splice(idx, 1);
 
             // Remove the group (which contains the image)
@@ -1361,7 +1362,7 @@ function deleteCurrentImage() {
         
         // Push delete action for undo
         if (imageShape) {
-            pushDeleteAction(imageShape);
+            pushDeleteAction(imageShape, { shapeIndex: idx });
         }
         
         // Clean up selection

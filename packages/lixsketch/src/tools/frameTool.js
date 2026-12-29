@@ -272,8 +272,8 @@ function deleteCurrentFrame() {
             frame.group.parentNode.removeChild(frame.group);
         }
 
-        if (childSnapshot) pushDeleteAction(frame, { childSnapshot });
-        else pushDeleteAction(frame);
+        if (childSnapshot) pushDeleteAction(frame, { childSnapshot, shapeIndex: idx });
+        else pushDeleteAction(frame, { shapeIndex: idx });
         currentShape = null;
     }
 }
