@@ -57,6 +57,29 @@ describe('LixScriptParser', () => {
     expect(result).toEqual({ variables: {}, shapes: [], errors: [] })
   })
 
+  it('keeps // in links and the shapes that follow', () => {
+    const result = parseLixScript(`
+      image logo at 10, 20 size 80x40 { src: "https://example.com/logo.png" } // brand
+      image icon at 10, 80 size 80x40 { src: https://example.com/icon.png }
+      rect card at 10, 140 size 80x40
+    `)
+
+    expect(result.errors).toEqual([])
+    expect(result.shapes.map((shape) => shape.id)).toEqual(['logo', 'icon', 'card'])
+    expect(result.shapes[0].props.src).toBe('https://example.com/logo.png')
+    expect(result.shapes[1].props.src).toBe('https://example.com/icon.png')
+  })
+
+  it('still strips comments after text with apostrophes', () => {
+    const result = parseLixScript(`
+      text note at 10, 20 {
+        content: don't stop // it's a comment
+      }
+    `)
+
+    expect(result.shapes[0].props.content).toBe("don't stop")
+  })
+
   it('reports unsupported syntax without throwing', () => {
     expect(() => parseLixScript('paint the canvas')).not.toThrow()
     expect(parseLixScript('paint the canvas').errors).toEqual([

@@ -100,13 +100,31 @@ const NON_TEXT_INPUT_TYPES = new Set([
 export function isTypingTarget(target) {
     if (!target) return false;
     const tag = (target.tagName || '').toLowerCase();
-    if (tag === 'textarea') return true;
+    if (tag === 'textarea' || tag === 'select') return true;
     if (tag === 'input') {
         // Only text-entry inputs own native undo. Sliders, checkboxes and
         // colour pickers must leave canvas shortcuts available.
         return !NON_TEXT_INPUT_TYPES.has((target.type || 'text').toLowerCase());
     }
     if (target.isContentEditable) return true;
+    return false;
+}
+
+let modalOpenChecker = null;
+
+/**
+ * Internal bridge used by the React layer so engine shortcuts defer to
+ * active React UI modals without pulling React or Zustand into core code.
+ */
+export function registerModalOpenChecker(fn) {
+    modalOpenChecker = typeof fn === 'function' ? fn : null;
+}
+
+export function isBlockingModalOpen() {
+    if (typeof modalOpenChecker === 'function' && modalOpenChecker()) return true;
+    if (typeof document !== 'undefined' && document.querySelector('[role="dialog"][aria-modal="true"], [role="alertdialog"][aria-modal="true"]')) {
+        return true;
+    }
     return false;
 }
 
@@ -181,6 +199,7 @@ export function installEngineShortcuts(engine, options = {}) {
 
         if (isTypingTarget(e.target)) return;
         if (document.querySelector('.text-edit-overlay:not(.hidden)')) return;
+        if (isBlockingModalOpen()) return;
         if (skipWhen && skipWhen(e)) return;
 
         if (isMod) {
@@ -370,6 +389,7 @@ export function installEngineShortcuts(engine, options = {}) {
     function handleSpaceDown(e) {
         if (e.code !== 'Space' || spaceHeld) return;
         if (isTypingTarget(e.target)) return;
+        if (isBlockingModalOpen()) return;
         if (skipWhen && skipWhen(e)) return;
         e.preventDefault();
         spaceHeld = true;

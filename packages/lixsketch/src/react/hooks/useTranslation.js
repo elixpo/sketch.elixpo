@@ -67,15 +67,17 @@ function autoFormat(key) {
 }
 
 function tImpl(key, fallbackOrOpts) {
-  if (typeof key !== 'string') return fallbackOrOpts ?? '';
   // The product calls t() with various signatures: (key), (key, fallback),
   // (key, { defaultValue }). Handle all of them.
   let fallback = '';
   if (typeof fallbackOrOpts === 'string') {
     fallback = fallbackOrOpts;
   } else if (fallbackOrOpts && typeof fallbackOrOpts === 'object') {
-    fallback = fallbackOrOpts.defaultValue || '';
+    fallback = typeof fallbackOrOpts.defaultValue === 'string'
+      ? fallbackOrOpts.defaultValue
+      : '';
   }
+  if (typeof key !== 'string') return fallback;
   if (fallback) return fallback;
   if (OVERRIDES[key]) return OVERRIDES[key];
   return autoFormat(key);

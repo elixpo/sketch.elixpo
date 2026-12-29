@@ -2,7 +2,7 @@
 
 import { useEffect } from 'react'
 import useSketchStore, { TOOLS, SHORTCUT_MAP } from '@/store/useSketchStore'
-import useUIStore from '@/store/useUIStore'
+import useUIStore, { hasBlockingModalOpen, hasBlockingStoreModal } from '@/store/useUIStore'
 import { showToast } from '@/utils/toast'
 import { layerActionForShortcut, nudgeDeltaForKey } from '@elixpo/lixsketch/src/core/CanvasCommands.js'
 import { openSceneFilePicker, saveLixSketchFile } from '@/utils/sceneFiles'
@@ -17,15 +17,7 @@ export default function useKeyboardShortcuts() {
       // overlapping dialogs cannot leave a hidden modal behind.
       if (e.key === 'Escape') {
         const uiStore = useUIStore.getState()
-        const hasOpenModal = [
-          uiStore.saveModalOpen,
-          uiStore.aiModalOpen,
-          uiStore.commandPaletteOpen,
-          uiStore.exportImageModalOpen,
-          uiStore.findBarOpen,
-          uiStore.canvasPropertiesOpen,
-          uiStore.imageGenerateModalOpen,
-        ].some(Boolean)
+        const hasOpenModal = hasBlockingStoreModal(uiStore) || uiStore.findBarOpen
         if (hasOpenModal) {
           e.preventDefault()
           e.stopImmediatePropagation()
@@ -100,7 +92,8 @@ export default function useKeyboardShortcuts() {
         }
       }
 
-      // Skip if user is typing in an input, textarea, or contenteditable
+      // Skip canvas/tool shortcuts while a blocking modal is open or when typing
+      if (hasBlockingModalOpen(useUIStore.getState())) return
       const tag = e.target.tagName.toLowerCase()
       if (tag === 'input' || tag === 'textarea' || e.target.isContentEditable) return
       if (document.querySelector('.text-edit-overlay:not(.hidden)')) return
@@ -386,6 +379,7 @@ export default function useKeyboardShortcuts() {
 
     function handleSpaceDown(e) {
       if (e.code === 'Space' && !spaceHeld) {
+        if (hasBlockingModalOpen(useUIStore.getState())) return
         const tag = e.target.tagName.toLowerCase()
         if (tag === 'input' || tag === 'textarea' || e.target.isContentEditable) return
         e.preventDefault()

@@ -1,6 +1,7 @@
 /* eslint-disable */
 // Frame tool event handlers - extracted from frameHolder.js
 import { captureFrameChildStates, pushCreateAction, pushDeleteAction, pushTransformAction, pushFrameAttachmentAction } from '../core/UndoRedo.js';
+import { isTypingTarget } from '../EngineShortcuts.js';
 import { updateAttachedArrows, cleanupAttachments } from './arrowTool.js';
 
 let currentFrame = null;
@@ -278,6 +279,7 @@ function deleteCurrentFrame() {
 }
 
 document.addEventListener('keydown', (e) => {
+    if (isTypingTarget(e.target)) return;
     if (e.key === 'Delete' && currentShape && currentShape.shapeName === 'frame') {
         deleteCurrentFrame();
     }
