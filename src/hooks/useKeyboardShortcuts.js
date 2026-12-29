@@ -127,6 +127,10 @@ export default function useKeyboardShortcuts() {
           if (ungrouped) showToast(`Ungrouped ${ungrouped} shapes`, { tone: 'success' })
           return
         }
+        if (key === 'x' && !e.shiftKey && !e.altKey) {
+          if (window.cutSelected?.()) e.preventDefault()
+          return
+        }
         if (key === 'd' && !e.shiftKey && !e.altKey) {
           e.preventDefault()
           window.__canvasCommands?.duplicate()

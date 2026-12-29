@@ -224,6 +224,10 @@ export function installEngineShortcuts(engine, options = {}) {
                 if (ungrouped) onToast(`Ungrouped ${ungrouped} shapes`, { tone: 'success' });
                 return;
             }
+            if (key === 'x' && !e.shiftKey && !e.altKey) {
+                if (window.cutSelected?.()) e.preventDefault();
+                return;
+            }
             // Ctrl+D = duplicate with a small offset (also blocks the bookmark dialog).
             if (key === 'd' && !e.shiftKey && !e.altKey) {
                 e.preventDefault();
