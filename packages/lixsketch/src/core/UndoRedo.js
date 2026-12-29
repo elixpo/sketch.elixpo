@@ -83,6 +83,33 @@ export function pushCreateAction(shape, meta = null) {
     notifyCollaboration();
 }
 
+// Arrow ends that cleanupAttachments() just detached, keyed by the deleted
+// shape. pushDeleteAction() runs later in the same delete and stores them.
+const detachedArrowEnds = new WeakMap();
+
+export function noteDetachedArrowEnds(shape, ends) {
+    detachedArrowEnds.set(shape, ends);
+    // Not every cleanup is followed by a delete action (e.g. a peer's delete),
+    // so do not let the entry outlive the current one.
+    queueMicrotask(() => detachedArrowEnds.delete(shape));
+}
+
+function reattachArrowEnds(action) {
+    for (const { arrow, key, side, offset } of action.detachedArrows || []) {
+        if (!shapes.includes(arrow) || arrow[key]) continue;
+        arrow[key] = { shape: action.shape, side, offset: { ...offset } };
+        arrow.updateAttachments();
+    }
+}
+
+function detachArrowEnds(action) {
+    for (const { arrow, key } of action.detachedArrows || []) {
+        if (arrow[key]?.shape !== action.shape) continue;
+        arrow[key] = null;
+        arrow.draw();
+    }
+}
+
 export function pushDeleteAction(shape, meta = null) {
     // Issue #24 bug #7: when the deleted shape is a frame, the caller may
     // pass `meta.childSnapshot` — the contained shape REFERENCES at the
@@ -93,6 +120,8 @@ export function pushDeleteAction(shape, meta = null) {
     if (Number.isInteger(meta?.shapeIndex)) action.shapeIndex = meta.shapeIndex;
     if (meta?.parentFrame) action.parentFrame = meta.parentFrame;
     if (Number.isInteger(meta?.frameIndex)) action.frameIndex = meta.frameIndex;
+    const detachedArrows = detachedArrowEnds.get(shape);
+    if (detachedArrows?.length) action.detachedArrows = detachedArrows;
     undoStack.push(action);
 
     // Clear redo stack when new action is performed
@@ -755,15 +784,52 @@ function applyOptionsSnapshot(shape, options) {
     shape.draw();
 }
 
+function getPlacedCurrentShape() {
+    if (typeof currentShape === 'undefined' || typeof shapes === 'undefined') return null;
+    return currentShape && shapes.includes(currentShape) ? currentShape : null;
+}
+
+// Issue #397: a shape the action took off the canvas must not stay selected,
+// or arrow keys and Delete keep acting on it instead of what is visible.
+// `placedShape` is the current shape if it was on the canvas before the
+// action; one still being drawn is not in `shapes` yet and must be kept.
+// Returns whether anything was deselected.
+function dropRemovedShapesFromSelection(ms, placedShape) {
+    if (typeof shapes === 'undefined') return false;
+    const onCanvas = new Set(shapes);
+    const removed = new Set();
+    for (const shape of ms?.selectedShapes || []) {
+        if (!onCanvas.has(shape)) removed.add(shape);
+    }
+    if (placedShape && !onCanvas.has(placedShape)) {
+        removed.add(placedShape);
+        if (currentShape === placedShape) currentShape = null;
+    }
+    if (removed.size === 0) return false;
+
+    for (const shape of removed) {
+        ms?.selectedShapes?.delete(shape);
+        shape.isSelected = false;
+        try { shape.removeSelection?.(); } catch (err) { console.warn('[UndoRedo] deselect failed:', err); }
+    }
+    // Nothing left selected: its property panel has nothing to edit.
+    const hasCurrent = typeof currentShape !== 'undefined' && !!currentShape;
+    if (!hasCurrent && !ms?.selectedShapes?.size && typeof disableAllSideBars === 'function') {
+        disableAllSideBars();
+    }
+    return true;
+}
+
 // Issue #34 bug #4: refresh the multi-selection outline + handles so it
 // follows the reverted geometry. Without this the selection rect stays
 // pinned to the pre-undo coordinates and the user sees a ghost rect
 // floating away from the shapes it claims to wrap.
-function refreshSelectionAfterAction() {
+function refreshSelectionAfterAction(placedShape) {
     const ms = (typeof window !== 'undefined') ? window.multiSelection : null;
+    const dropped = dropRemovedShapesFromSelection(ms, placedShape);
     if (!ms) return;
     if (typeof ms.updateControls !== 'function') return;
-    if (!ms.selectedShapes || ms.selectedShapes.size === 0) return;
+    if (!ms.selectedShapes || (ms.selectedShapes.size === 0 && !dropped)) return;
     try { ms.updateControls(); } catch (err) { console.warn('[UndoRedo] selection refresh failed:', err); }
 }
 
@@ -817,6 +883,7 @@ export function undo() {
     if (collabHistory('undo')) return;
     if (undoStack.length === 0) return;
     const action = undoStack.pop();
+    const placedShape = getPlacedCurrentShape();
     try {
     if (action.type === 'batch') {
         for (let index = action.actions.length - 1; index >= 0; index -= 1) {
@@ -1085,6 +1152,7 @@ export function undo() {
             }
         }
         restoreDeletedShapeFrame(action);
+        reattachArrowEnds(action);
         redoStack.push(action);
         return;
     }
@@ -1368,7 +1436,7 @@ export function undo() {
         return;
     }
     } finally {
-        refreshSelectionAfterAction();
+        refreshSelectionAfterAction(placedShape);
         notifyCollaboration();
     }
 }
@@ -1377,6 +1445,7 @@ export function redo() {
     if (collabHistory('redo')) return;
     if (redoStack.length === 0) return;
     const action = redoStack.pop();
+    const placedShape = getPlacedCurrentShape();
     try {
     if (action.type === 'batch') {
         for (const childAction of action.actions) {
@@ -1576,6 +1645,7 @@ export function redo() {
     
     if (action.type === 'delete') {
         detachDeletedShapeFrame(action);
+        detachArrowEnds(action);
         if (action.shape.type === 'text') {
             // Handle text deletion redo
             if ((action.shape.element || action.shape).parentNode) {
@@ -1897,7 +1967,7 @@ export function redo() {
         return;
     }
     } finally {
-        refreshSelectionAfterAction();
+        refreshSelectionAfterAction(placedShape);
         notifyCollaboration();
     }
 }
