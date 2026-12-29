@@ -461,10 +461,10 @@ export default function useAutoSave() {
         const res = await fetch(`${WORKER_URL}/api/scenes/load?sessionId=${sessionId}`)
         if (!res.ok || cancelled) return { status: 'unavailable' }
         const data = await res.json()
+        if (!data.encryptedData) clearSceneSynced(sessionId)
         setCloudSceneRevision(sessionId, data.revision)
         if (data.missing || !data.encryptedData) {
           _automaticCloudSyncBlocked.add(sessionId)
-          clearSceneSynced(sessionId)
           return { status: 'missing', metadata: data }
         }
 
