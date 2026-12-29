@@ -11,6 +11,7 @@ import { Arrow } from '../shapes/Arrow.js';
 import { FreehandStroke } from '../shapes/FreehandStroke.js';
 import { Frame } from '../shapes/Frame.js';
 import { TextShape } from '../shapes/TextShape.js';
+import { writeGroupPlacement } from '../shapes/groupPlacement.js';
 import { CodeShape } from '../shapes/CodeShape.js';
 import { ImageShape } from '../shapes/ImageShape.js';
 import { isAllowedImage, isAllowedImageDataUrl } from '../utils/allowedImageTypes.js';
@@ -434,21 +435,10 @@ function createShapeGeometryFromData(data, offsetX, offsetY) {
             // Update position
             const newX = data.x + offsetX;
             const newY = data.y + offsetY;
-            const rotation = data.rotation || 0;
-            if (textChild && rotation) {
-                try {
-                    const bbox = { x: 0, y: 0, width: 100, height: 30 }; // approximate until appended
-                    clonedGroup.setAttribute('transform', `translate(${newX}, ${newY}) rotate(${rotation}, ${bbox.width / 2}, ${bbox.height / 2})`);
-                } catch (e) {
-                    clonedGroup.setAttribute('transform', `translate(${newX}, ${newY})`);
-                }
-            } else {
-                clonedGroup.setAttribute('transform', `translate(${newX}, ${newY})`);
-            }
-            clonedGroup.setAttribute('data-x', newX);
-            clonedGroup.setAttribute('data-y', newY);
 
+            // Appended first: the rotation pivot needs the rendered bounds.
             svgEl.appendChild(clonedGroup);
+            writeGroupPlacement(clonedGroup, { x: newX, y: newY, rotation: data.rotation || 0 });
 
             const textShape = new TextShape(clonedGroup);
             return textShape;
@@ -465,16 +455,9 @@ function createShapeGeometryFromData(data, offsetX, offsetY) {
 
             const newX = data.x + offsetX;
             const newY = data.y + offsetY;
-            const rotation = data.rotation || 0;
-            if (rotation) {
-                clonedGroup.setAttribute('transform', `translate(${newX}, ${newY}) rotate(${rotation}, 0, 0)`);
-            } else {
-                clonedGroup.setAttribute('transform', `translate(${newX}, ${newY})`);
-            }
-            clonedGroup.setAttribute('data-x', newX);
-            clonedGroup.setAttribute('data-y', newY);
 
             svgEl.appendChild(clonedGroup);
+            writeGroupPlacement(clonedGroup, { x: newX, y: newY, rotation: data.rotation || 0 });
 
             const codeShape = new CodeShape(clonedGroup);
             return codeShape;
