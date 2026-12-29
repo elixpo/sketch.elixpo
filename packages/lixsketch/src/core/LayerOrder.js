@@ -141,6 +141,15 @@ export function sendToBack(shape) {
     recordLayerChange(shape, idx, 0);
 }
 
+/**
+ * Put a re-added shape back at its place in `shapes`: below the next shape
+ * at the same nesting level, or on top when there is none.
+ */
+export function restoreLayerPosition(shape, shapes) {
+    const nextIdx = getAdjacentLayerIndex(shapes, shapes.indexOf(shape), 1);
+    if (nextIdx >= 0) moveLayerBefore(shape, getLayerElement(shapes[nextIdx]));
+}
+
 // Expose globally for React sidebar access
 export function initLayerOrder() {
     window.__layerOrder = { bringForward, sendBackward, bringToFront, sendToBack };

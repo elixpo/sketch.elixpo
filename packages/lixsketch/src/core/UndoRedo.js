@@ -2,6 +2,7 @@
 // Undo/Redo system - copied from undoAndRedo.js
 import { appearanceEquals, applyAppearance, captureAppearance, initNewShapeAppearance } from './ShapeAppearance.js';
 import { normalizeArrowhead, readArrowheads } from './ArrowHeads.js';
+import { restoreLayerPosition } from './LayerOrder.js';
 import { isTypingTarget } from '../EngineShortcuts.js';
 import { applyLayerChange } from './LayerOrder.js';
 
@@ -117,7 +118,7 @@ export function pushDeleteAction(shape, meta = null) {
     // when the frame is restored, instead of leaving an empty box.
     const action = { type: 'delete', shape };
     if (meta && meta.childSnapshot) action.childSnapshot = meta.childSnapshot;
-    if (Number.isInteger(meta?.shapeIndex)) action.shapeIndex = meta.shapeIndex;
+    if (Number.isInteger(meta?.shapeIndex) && meta.shapeIndex >= 0) action.shapeIndex = meta.shapeIndex;
     if (meta?.parentFrame) action.parentFrame = meta.parentFrame;
     if (Number.isInteger(meta?.frameIndex)) action.frameIndex = meta.frameIndex;
     const detachedArrows = detachedArrowEnds.get(shape);
@@ -1109,9 +1110,6 @@ export function undo() {
                     arrow.restoreAttachmentState(arrowData.oldAttachments);
                 });
             }
-        } else if (action.shape.type === 'image') {
-            // Handle image deletion undo
-            action.shape.restore();
         } else {
             // Handle other shape deletion undo
             if (shapes.indexOf(action.shape) === -1) {
@@ -1120,7 +1118,9 @@ export function undo() {
                     : shapes.length;
                 shapes.splice(index, 0, action.shape);
             }
-            if (svg) {
+            if (action.shape.type === 'image') {
+                action.shape.restore();
+            } else if (svg) {
                 svg.appendChild(action.shape.group);
             }
 
@@ -1150,6 +1150,9 @@ export function undo() {
                     }
                 }
             }
+            // After the children are back in their frame, so none of them is
+            // mistaken for the next top-level layer.
+            restoreLayerPosition(action.shape, shapes);
         }
         restoreDeletedShapeFrame(action);
         reattachArrowEnds(action);

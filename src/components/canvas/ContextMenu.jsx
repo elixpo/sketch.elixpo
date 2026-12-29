@@ -255,8 +255,9 @@ export default function ContextMenu() {
     const shape = targetShape || window.currentShape
     if (!shape) { close(); return }
     const shapes = window.shapes
+    let idx = -1
     if (shapes) {
-      const idx = shapes.indexOf(shape)
+      idx = shapes.indexOf(shape)
       if (idx !== -1) shapes.splice(idx, 1)
     }
     if (typeof window.cleanupAttachments === 'function') window.cleanupAttachments(shape)
@@ -265,7 +266,7 @@ export default function ContextMenu() {
     }
     const el = shape.group || shape.element
     if (el && el.parentNode) el.parentNode.removeChild(el)
-    if (typeof window.pushDeleteAction === 'function') window.pushDeleteAction(shape)
+    if (typeof window.pushDeleteAction === 'function') window.pushDeleteAction(shape, { shapeIndex: idx })
     window.currentShape = null
     if (typeof window.disableAllSideBars === 'function') window.disableAllSideBars()
     close()

@@ -1137,10 +1137,11 @@ function stopInteracting() {
 function deleteCurrentIcon() {
     if (selectedIcon) {
         let iconShape = null;
+        let idx = -1;
         if (typeof shapes !== 'undefined' && Array.isArray(shapes)) {
             iconShape = shapes.find(shape => shape.shapeName === 'icon' && shape.element === selectedIcon);
             if (iconShape) {
-                const idx = shapes.indexOf(iconShape);
+                idx = shapes.indexOf(iconShape);
                 if (idx !== -1) shapes.splice(idx, 1);
 
                 if (iconShape.group && iconShape.group.parentNode) {
@@ -1158,7 +1159,7 @@ function deleteCurrentIcon() {
         }
 
         if (iconShape) {
-            pushDeleteAction(iconShape);
+            pushDeleteAction(iconShape, { shapeIndex: idx });
         }
 
         removeSelection();

@@ -65,7 +65,7 @@ function deleteCurrentShape() {
         if (currentShape.group.parentNode) {
             currentShape.group.parentNode.removeChild(currentShape.group);
         }
-        pushDeleteAction(currentShape);
+        pushDeleteAction(currentShape, { shapeIndex: idx });
         currentShape = null;
         disableAllSideBars();
     }
