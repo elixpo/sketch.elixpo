@@ -608,6 +608,42 @@ function copySelected() {
     return true;
 }
 
+/** Shapes a cut removes: a frame is copied with its contents, so they go too. */
+function getCutTargets(roots) {
+    const targets = new Set();
+    const add = (shape) => {
+        if (!shape || targets.has(shape)) return;
+        targets.add(shape);
+        // Deleting a diagram frame already removes what is inside it.
+        if (shape.shapeName === 'frame' && !shape._diagramType) (shape.containedShapes || []).forEach(add);
+    };
+    roots.forEach(add);
+    return [...targets];
+}
+
+/**
+ * Copy the selection, then delete it. Nothing is deleted unless all of it
+ * reached the clipboard. Returns whether the selection was copied.
+ */
+function cutSelected() {
+    const roots = getCopyRoots(getSelectedShapesForCopy());
+    const data = collectSelectionData();
+    if (!data || data.shapes.length !== roots.length) return false;
+    clipboard = data;
+    pasteCount = 0;
+
+    const targets = getCutTargets(roots);
+    const remove = () => {
+        window.multiSelection.clearSelection();
+        targets.forEach(shape => window.multiSelection.selectedShapes.add(shape));
+        // No "reset canvas" prompt when cutting everything: it can be pasted back.
+        window.deleteSelectedShapes({ confirmReset: false });
+    };
+    // Shapes linked to a document block ask for confirmation first.
+    if (!window.__requestLinkedShapeDeletion?.(targets, remove)) remove();
+    return true;
+}
+
 // ============================================================
 // PASTE: Create new shapes from clipboard at mouse position
 // ============================================================
@@ -869,8 +905,9 @@ function initCopyPaste() {
 
     // Expose for context menu
     window.copySelected = copySelected;
+    window.cutSelected = cutSelected;
     window.pasteClipboard = pasteClipboard;
     window.duplicateSelected = duplicateSelected;
 }
 
-export { initCopyPaste, copySelected, pasteClipboard, duplicateSelected, collectSelectionData, placeShapeData };
+export { initCopyPaste, copySelected, cutSelected, pasteClipboard, duplicateSelected, collectSelectionData, placeShapeData };

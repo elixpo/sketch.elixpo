@@ -1499,6 +1499,47 @@ function moveSelectedShapes(dx, dy) {
     multiSelection.move(dx, dy);
 }
 
+function focusShape(shape) {
+    // Set new current shape
+    currentShape = shape;
+
+    // Trigger the shape's own selection handling
+    if (typeof shape.addAnchors === 'function') {
+        shape.addAnchors();
+        shape.isSelected = true;
+    } else if (typeof shape.createSelection === 'function') {
+        shape.createSelection();
+        shape.isSelected = true;
+    } else if (typeof shape.selectShape === 'function') {
+        shape.selectShape();
+        shape.isSelected = true;
+    } else if (typeof shape.selectFrame === 'function') {
+        shape.selectFrame();
+    }
+
+    // Update sidebar if function exists
+    if (typeof shape.updateSidebar === 'function') {
+        shape.updateSidebar();
+    }
+}
+
+/**
+ * Select one shape (with its group-mates), as a click would. Keeps the
+ * selection when the shape is already part of it.
+ */
+function selectShape(shape) {
+    if (!shape || multiSelection.selectedShapes.has(shape)) return;
+    if (currentShape === shape && shape.isSelected) return;
+    if (currentShape) {
+        currentShape.isSelected = false;
+        if (typeof currentShape.removeSelection === 'function') currentShape.removeSelection();
+    }
+    multiSelection.clearSelection();
+    const mates = shape.groupId ? shapes.filter(s => s.groupId === shape.groupId) : [];
+    if (mates.length > 1) mates.forEach(mate => multiSelection.addShape(mate));
+    else focusShape(shape);
+}
+
 function handleMultiSelectionMouseDown(e) {
     if (!e.target) return false;
     const { x, y } = getSVGCoordsFromMouse(e);
@@ -1653,27 +1694,7 @@ function handleMultiSelectionMouseDown(e) {
             }
         }
 
-        // Set new current shape
-        currentShape = clickedShape;
-
-        // Trigger the shape's own selection handling
-        if (typeof clickedShape.addAnchors === 'function') {
-            clickedShape.addAnchors();
-            clickedShape.isSelected = true;
-        } else if (typeof clickedShape.createSelection === 'function') {
-            clickedShape.createSelection();
-            clickedShape.isSelected = true;
-        } else if (typeof clickedShape.selectShape === 'function') {
-            clickedShape.selectShape();
-            clickedShape.isSelected = true;
-        } else if (typeof clickedShape.selectFrame === 'function') {
-            clickedShape.selectFrame();
-        }
-
-        // Update sidebar if function exists
-        if (typeof clickedShape.updateSidebar === 'function') {
-            clickedShape.updateSidebar();
-        }
+        focusShape(clickedShape);
 
         return false; // Let individual handlers also process for drag setup
     }
@@ -1889,10 +1910,11 @@ document.addEventListener('keydown', (e) => {
     }
 });
 
-function deleteSelectedShapes() {
+function deleteSelectedShapes({ confirmReset = true } = {}) {
     if (multiSelection.selectedShapes.size === 0) return;
 
     if (
+        confirmReset &&
         Array.isArray(window.shapes) &&
         window.shapes.length > 0 &&
         multiSelection.selectedShapes.size >= window.shapes.length &&
@@ -2075,6 +2097,7 @@ window.clearAllSelections = clearAllSelections;
 window.multiSelection = multiSelection;
 window.cancelActiveMultiSelectionDrag = cancelActiveMultiSelectionDrag;
 window.deleteSelectedShapes = deleteSelectedShapes;
+window.selectShape = selectShape;
 window.frameSelectedShapes = frameSelectedShapes;
 
 export {

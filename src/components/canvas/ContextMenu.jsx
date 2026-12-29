@@ -45,9 +45,15 @@ function renderToCanvas(clone, scale, bgColor) {
   })
 }
 
+function isShapeSelected(shape) {
+  return !!window.multiSelection?.selectedShapes?.has(shape) || (shape === window.currentShape && !!shape.isSelected)
+}
+
+// Topmost shape under the pointer, or a selected one when there is one.
 function getShapeAtPoint(x, y) {
   const shapes = window.shapes
   if (!shapes) return null
+  let topmost = null
   // Walk backwards (topmost first)
   for (let i = shapes.length - 1; i >= 0; i--) {
     const shape = shapes[i]
@@ -55,10 +61,11 @@ function getShapeAtPoint(x, y) {
     if (!el) continue
     const rect = el.getBoundingClientRect()
     if (x >= rect.left && x <= rect.right && y >= rect.top && y <= rect.bottom) {
-      return shape
+      if (isShapeSelected(shape)) return shape
+      topmost ||= shape
     }
   }
-  return null
+  return topmost
 }
 
 // ── Menu item components ─────────────────────────────────────
@@ -132,6 +139,10 @@ export default function ContextMenu() {
       e.preventDefault()
       const shape = getShapeAtPoint(e.clientX, e.clientY)
 
+      // The menu actions work on the selection, so it must include the
+      // shape that was right-clicked.
+      if (shape && !useSketchStore.getState().viewMode) window.selectShape?.(shape)
+
       // Also check if there's a currentShape selected
       const current = window.currentShape || null
 
@@ -182,8 +193,8 @@ export default function ContextMenu() {
   }
 
   const handleCut = () => {
-    handleCopy()
-    handleDeleteShape()
+    window.cutSelected?.()
+    close()
   }
 
   const handleSelectAll = () => {

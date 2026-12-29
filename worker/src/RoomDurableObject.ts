@@ -192,9 +192,20 @@ export class RoomDurableObject {
 
     // Get or initialize room
     const roomId = url.pathname.split('/room/')[1];
-    let roomCreated = await this.ensureRoomState(roomId, userId, authSession?.userId || null, clientIp, workspaceName);
+
+    // 1 room per user (guest or authenticated). Checked before any state is
+    // written, so a refused room can still be started later.
     const isGuest = !authToken;
     const limitKey = isGuest ? `ip-rooms:${clientIp}` : `user-rooms:${userId}`;
+    const existingState = this.roomState || await this.state.storage.get<RoomState>('roomState');
+    if (!existingState?.ownerId) {
+      const existingRoom = await this.env.KV.get(limitKey);
+      if (existingRoom && existingRoom !== roomId) {
+        return rejectSocket('ROOM_LIMIT_REACHED');
+      }
+    }
+
+    const roomCreated = await this.ensureRoomState(roomId, userId, authSession?.userId || null, clientIp, workspaceName);
 
     // A workspace always maps to the same room, so its owner must be able to
     // start a new session after the previous one expired. Nobody else can.
@@ -238,22 +249,8 @@ export class RoomDurableObject {
       return rejectSocket('ROOM_FULL', maxUsers);
     }
 
-    // 1 room per user (guest or authenticated)
     if (roomCreated) {
-      // First connection = room creation. Check if this user already has a room
-      const existingRoom = await this.env.KV.get(limitKey);
-      if (existingRoom && existingRoom !== roomId) {
-        // The room record is initialized before its ownership quota can be
-        // checked. Expire a rejected record so a retry cannot bypass the
-        // one-live-room rule through the already-created Durable Object.
-        this.roomState!.status = 'expired';
-        await this.persistRoomState();
-        try {
-          await this.env.DB.prepare(`UPDATE rooms SET status = 'expired' WHERE id = ?`).bind(roomId).run();
-        } catch {}
-        return rejectSocket('ROOM_LIMIT_REACHED');
-      }
-      // Reserve this slot
+      // First connection = room creation. Reserve this user's slot
       const ttlSeconds = parseInt(this.env.ROOM_TTL_HOURS || '3') * 3600;
       await this.env.KV.put(limitKey, roomId, { expirationTtl: ttlSeconds });
     }
