@@ -324,35 +324,14 @@ export default function ContextMenu() {
   // Mirror the Ctrl+G / Ctrl+Shift+G behavior so the right-click menu
   // is a discoverable alternative.
   const handleGroup = () => {
-    const ms = window.multiSelection
-    const sel = ms?.selectedShapes
-    const targets = sel && sel.size > 1
-      ? Array.from(sel)
-      : (window.currentShape ? [window.currentShape] : [])
-    if (targets.length > 1) {
-      const newId = `g-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`
-      for (const s of targets) s.groupId = newId
-      if (typeof ms?.updateControls === 'function') ms.updateControls()
-      showToast(`Grouped ${targets.length} shapes`, { tone: 'success' })
-    }
+    const grouped = window.__canvasCommands?.groupSelection()
+    if (grouped) showToast(`Grouped ${grouped} shapes`, { tone: 'success' })
     close()
   }
 
   const handleUngroup = () => {
-    const ms = window.multiSelection
-    const sel = ms?.selectedShapes
-    const targets = sel && sel.size > 0
-      ? Array.from(sel)
-      : (window.currentShape ? [window.currentShape] : [])
-    const groupIds = new Set(targets.map(s => s.groupId).filter(Boolean))
-    if (groupIds.size > 0 && Array.isArray(window.shapes)) {
-      let cleared = 0
-      for (const s of window.shapes) {
-        if (s.groupId && groupIds.has(s.groupId)) { s.groupId = null; cleared++ }
-      }
-      if (typeof ms?.updateControls === 'function') ms.updateControls()
-      showToast(`Ungrouped ${cleared} shapes`, { tone: 'success' })
-    }
+    const ungrouped = window.__canvasCommands?.ungroupSelection()
+    if (ungrouped) showToast(`Ungrouped ${ungrouped} shapes`, { tone: 'success' })
     close()
   }
 

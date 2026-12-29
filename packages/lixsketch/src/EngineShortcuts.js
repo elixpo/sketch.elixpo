@@ -214,39 +214,14 @@ export function installEngineShortcuts(engine, options = {}) {
             }
             if (key === 'g' && !e.shiftKey) {
                 e.preventDefault();
-                try {
-                    const ms = window.multiSelection;
-                    const sel = ms?.selectedShapes;
-                    const targets = sel && sel.size > 1
-                        ? Array.from(sel)
-                        : (window.currentShape ? [window.currentShape] : []);
-                    if (targets.length > 1) {
-                        const newId = `g-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`;
-                        for (const s of targets) s.groupId = newId;
-                        if (typeof ms?.updateControls === 'function') ms.updateControls();
-                        onToast(`Grouped ${targets.length} shapes`, { tone: 'success' });
-                    }
-                } catch (err) { console.warn('[EngineShortcuts] group failed:', err); }
+                const grouped = window.__canvasCommands?.groupSelection();
+                if (grouped) onToast(`Grouped ${grouped} shapes`, { tone: 'success' });
                 return;
             }
             if (key === 'g' && e.shiftKey) {
                 e.preventDefault();
-                try {
-                    const ms = window.multiSelection;
-                    const sel = ms?.selectedShapes;
-                    const targets = sel && sel.size > 0
-                        ? Array.from(sel)
-                        : (window.currentShape ? [window.currentShape] : []);
-                    const groupIds = new Set(targets.map((s) => s.groupId).filter(Boolean));
-                    if (groupIds.size > 0 && Array.isArray(window.shapes)) {
-                        let cleared = 0;
-                        for (const s of window.shapes) {
-                            if (s.groupId && groupIds.has(s.groupId)) { s.groupId = null; cleared++; }
-                        }
-                        if (typeof ms?.updateControls === 'function') ms.updateControls();
-                        onToast(`Ungrouped ${cleared} shapes`, { tone: 'success' });
-                    }
-                } catch (err) { console.warn('[EngineShortcuts] ungroup failed:', err); }
+                const ungrouped = window.__canvasCommands?.ungroupSelection();
+                if (ungrouped) onToast(`Ungrouped ${ungrouped} shapes`, { tone: 'success' });
                 return;
             }
             // Ctrl+D = duplicate with a small offset (also blocks the bookmark dialog).
