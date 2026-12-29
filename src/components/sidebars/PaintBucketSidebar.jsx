@@ -50,7 +50,8 @@ export default function PaintBucketSidebar() {
             <button
               key={color}
               type="button"
-              aria-label={`Use ${color}`}
+              aria-label={`Fill colour ${color}`}
+              aria-pressed={fillColor === color}
               onClick={() => setFillColor(color)}
               className={`h-7 w-7 cursor-pointer rounded-md border-[1.5px] transition ${fillColor === color ? 'scale-110 border-accent' : 'border-border-light hover:border-text-dim'}`}
               style={{ backgroundColor: color }}
@@ -72,10 +73,11 @@ export default function PaintBucketSidebar() {
             <button
               key={fill.value}
               type="button"
+              aria-pressed={fillStyle === fill.value}
               onClick={() => setFillStyle(fill.value)}
               className={`flex cursor-pointer items-center gap-2 rounded-lg px-2.5 py-1.5 text-xs transition ${fillStyle === fill.value ? 'bg-accent text-white' : 'text-text-secondary hover:bg-surface-hover'}`}
             >
-              <span className="h-1.5 w-1.5 rounded-full bg-current" />
+              <span className="h-1.5 w-1.5 rounded-full bg-current" aria-hidden="true" />
               {fill.label}
             </button>
           ))}
