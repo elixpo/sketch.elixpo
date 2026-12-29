@@ -17,6 +17,12 @@ import {
   saveSceneLocalSync,
 } from '@/utils/sceneLocalStore'
 import {
+  clearSceneSynced,
+  getStoredScene,
+  markSceneSynced,
+  removeSyncedScenes,
+} from '@/utils/localSceneSync'
+import {
   createDirtyTracker,
   createSaveScheduler,
   sceneFingerprint,
@@ -188,6 +194,19 @@ function afterLocalSave(snapshot) {
   }
 }
 
+function localSaveFailed(err) {
+  console.warn('[AutoSave] Local buffer save failed:', err)
+  useUIStore.getState().setSaveStatus('failed')
+  return false
+}
+
+// Keep a local copy of a scene that was just read from the cloud.
+function cacheCloudScene(sessionId, scene) {
+  saveSceneLocal(`${LOCAL_SAVE_KEY_PREFIX}-${sessionId}`, scene).then((result) => {
+    if (!result.stale) markSceneSynced(sessionId)
+  }).catch(() => {})
+}
+
 function saveToLocalStorage({ sync = false, force = false } = {}) {
   if (_workspaceDeletionInProgress) return false
   const key = getLocalSaveKey()
@@ -210,13 +229,9 @@ function saveToLocalStorage({ sync = false, force = false } = {}) {
       if (!result.skipped) writeLocalMeta(metaKey, snapshot)
       afterLocalSave(snapshot)
       return true
-    }).catch((err) => {
-      console.warn('[AutoSave] Local buffer save failed:', err)
-      return false
-    }).finally(() => { _localWriteInFlight = false })
+    }).catch(localSaveFailed).finally(() => { _localWriteInFlight = false })
   } catch (err) {
-    console.warn('[AutoSave] Local buffer save failed:', err)
-    return false
+    return localSaveFailed(err)
   }
 }
 
@@ -255,6 +270,8 @@ async function saveToDb({ force = false, keepalive = false } = {}) {
     // whole localStorage buffer on every cloud sync. An explicit save
     // (force) always serializes the canvas as it is now.
     let sceneJSON
+    // While the canvas is clean, the stored local copy is what gets uploaded.
+    const storedScene = _tracker.isDirty() ? null : getStoredScene(sessionId)
     if (!force && _lastSnapshot && !_tracker.isDirty()) {
       sceneJSON = _lastSnapshot.json
     } else {
@@ -267,6 +284,7 @@ async function saveToDb({ force = false, keepalive = false } = {}) {
     const fingerprint = sceneFingerprint(sceneJSON)
     if (_lastCloudFingerprint.get(sessionId) === fingerprint
       && Number.isInteger(getCloudSceneRevision(sessionId))) {
+      markSceneSynced(sessionId, storedScene)
       useUIStore.getState().setSaveStatus('cloud')
       return true
     }
@@ -302,6 +320,7 @@ async function saveToDb({ force = false, keepalive = false } = {}) {
       const saved = await res.json().catch(() => ({}))
       setCloudSceneRevision(sessionId, saved.revision)
       _lastCloudFingerprint.set(sessionId, fingerprint)
+      markSceneSynced(sessionId, storedScene)
       _automaticCloudSyncBlocked.delete(sessionId)
       recordDbSave()
       useUIStore.getState().setSaveStatus('cloud')
@@ -418,17 +437,8 @@ export default function useAutoSave() {
       console.log(`[AutoSave] Canvas ready from ${source} in ${durationMs}ms (${shapeCount} shapes)`)
     }
 
-    const cleanupStaleCaches = (currentKey, currentMetaKey) => {
-      try {
-        const keysToRemove = []
-        for (let i = 0; i < localStorage.length; i++) {
-          const key = localStorage.key(i)
-          if (!key || !key.startsWith(LOCAL_SAVE_KEY_PREFIX)) continue
-          if (key === currentKey || key === currentMetaKey) continue
-          keysToRemove.push(key)
-        }
-        keysToRemove.forEach((key) => localStorage.removeItem(key))
-      } catch {}
+    const cleanupStaleCaches = () => {
+      removeSyncedScenes(getSessionID())
       // IndexedDB bodies/assets whose pointer was just removed.
       void gcLocalScenes()
     }
@@ -454,6 +464,7 @@ export default function useAutoSave() {
         setCloudSceneRevision(sessionId, data.revision)
         if (data.missing || !data.encryptedData) {
           _automaticCloudSyncBlocked.add(sessionId)
+          clearSceneSynced(sessionId)
           return { status: 'missing', metadata: data }
         }
 
@@ -480,7 +491,7 @@ export default function useAutoSave() {
       if (cloud.status !== 'found' || cancelled) return false
       serializer.load(cloud.sceneData)
       markSceneLoaded()
-      if (currentKey) void saveSceneLocal(currentKey, cloud.sceneData).catch(() => {})
+      if (currentKey) cacheCloudScene(getSessionID(), cloud.sceneData)
       if (cloud.metadata.workspaceName) {
         useUIStore.getState().setWorkspaceName(cloud.metadata.workspaceName)
       }
@@ -547,7 +558,7 @@ export default function useAutoSave() {
             _automaticCloudSyncBlocked.add(getSessionID())
             finishRestore('local', sceneData.shapes.length)
             backgroundTimer = setTimeout(async () => {
-              cleanupStaleCaches(currentKey, currentMetaKey)
+              cleanupStaleCaches()
               const cloud = await fetchCloudScene()
               if (cancelled) return
               if (cloud.status !== 'found') return
@@ -556,7 +567,7 @@ export default function useAutoSave() {
               if (cloudUpdatedAt > localSavedAt && !_tracker.isDirty()) {
                 serializer.load(cloud.sceneData)
                 markSceneLoaded()
-                void saveSceneLocal(currentKey, cloud.sceneData).catch(() => {})
+                cacheCloudScene(getSessionID(), cloud.sceneData)
                 makeRestoredSceneInteractive()
                 if (cloud.metadata.workspaceName) {
                   useUIStore.getState().setWorkspaceName(cloud.metadata.workspaceName)
@@ -578,7 +589,7 @@ export default function useAutoSave() {
 
       const restoredFromCloud = await restoreFromCloud(serializer, currentKey)
       if (!restoredFromCloud) finishRestore('blank')
-      backgroundTimer = setTimeout(() => cleanupStaleCaches(currentKey, currentMetaKey), 0)
+      backgroundTimer = setTimeout(cleanupStaleCaches, 0)
     }
 
     // Start immediately. The previous 800 ms delay consumed most of the
@@ -850,8 +861,7 @@ export default function useAutoSave() {
         window.__applyingAgentScene = true
         serializer.load(sceneData)
         markSceneLoaded()
-        const localKey = getLocalSaveKey()
-        if (localKey) void saveSceneLocal(localKey, sceneData).catch(() => {})
+        cacheCloudScene(sessionId, sceneData)
         if (scenePayload.workspaceName) useUIStore.getState().setWorkspaceName(scenePayload.workspaceName)
         setCloudSceneRevision(sessionId, revision)
         useUIStore.getState().setSaveStatus('cloud')
