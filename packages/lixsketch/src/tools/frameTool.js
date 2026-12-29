@@ -2,6 +2,7 @@
 // Frame tool event handlers - extracted from frameHolder.js
 import { captureFrameChildStates, pushCreateAction, pushDeleteAction, pushTransformAction, pushFrameAttachmentAction } from '../core/UndoRedo.js';
 import { isTypingTarget } from '../EngineShortcuts.js';
+import { applyDragSnap, clearSnapGuides } from '../core/SnapGuides.js';
 import { updateAttachedArrows, cleanupAttachments } from './arrowTool.js';
 
 let currentFrame = null;
@@ -131,9 +132,14 @@ const handleMouseDown = (e) => {
         
         // Use the frame's move method which properly handles contained shapes
         currentShape.move(dx, dy);
-        
+
         startX = x;
         startY = y;
+
+        const snap = applyDragSnap(currentShape, e);
+        if (snap.dx || snap.dy) {
+            currentShape.move(snap.dx, snap.dy);
+        }
     }
 };
 
@@ -208,6 +214,7 @@ const handleMouseDown = (e) => {
     isDragging = false;
     isResizing = false;
     activeAnchor = null;
+    clearSnapGuides();
     svg.style.cursor = 'default';
 };
 

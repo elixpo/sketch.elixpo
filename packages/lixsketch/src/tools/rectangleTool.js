@@ -6,7 +6,7 @@ import { getThemeForeground as getThemeStroke } from '../utils/themeColors.js';
 // Depends on globals: squareSideBar, disableAllSideBars
 import { pushCreateAction, pushDeleteAction, pushOptionsChangeAction, pushTransformAction, pushFrameAttachmentAction } from '../core/UndoRedo.js';
 import { cleanupAttachments } from './arrowTool.js';
-import { calculateSnap, clearSnapGuides } from '../core/SnapGuides.js';
+import { applyDragSnap, clearSnapGuides } from '../core/SnapGuides.js';
 import { constrainToSquare } from '../core/DrawConstraints.js';
 import { roughRectangle, normalizeEdges } from '../core/ShapeAppearance.js';
 
@@ -238,13 +238,9 @@ const handleMouseMoveRect = (e) => {
         startX = mouseX;
         startY = mouseY;
         // Snap guides
-        if (window.__sketchStoreApi && window.__sketchStoreApi.getState().snapToObjects) {
-            const snap = calculateSnap(currentShape, e.shiftKey, e.clientX, e.clientY);
-            if (snap.dx || snap.dy) {
-                currentShape.move(snap.dx, snap.dy);
-            }
-        } else {
-            clearSnapGuides();
+        const snap = applyDragSnap(currentShape, e);
+        if (snap.dx || snap.dy) {
+            currentShape.move(snap.dx, snap.dy);
         }
 
         // Issue #24 bug #4: track the actual containing frame at every

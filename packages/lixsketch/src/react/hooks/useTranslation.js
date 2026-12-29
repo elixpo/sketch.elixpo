@@ -39,6 +39,7 @@ const OVERRIDES = {
   'prefs.toolLock': 'Tool lock',
   'prefs.toggleGrid': 'Toggle grid',
   'prefs.snapObjects': 'Snap to objects',
+  'prefs.snapGrid': 'Snap to grid',
   'prefs.snapMidpoints': 'Snap to midpoints',
   'prefs.zenMode': 'Zen mode',
   'prefs.viewMode': 'View mode',

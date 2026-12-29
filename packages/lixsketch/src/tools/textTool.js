@@ -12,6 +12,7 @@ import {
     updateSelectedElement
 } from '../core/UndoRedo.js';
 import { cleanupAttachments, updateAttachedArrows } from './arrowTool.js';
+import { applyDragSnap, clearSnapGuides } from '../core/SnapGuides.js';
 import { registerRotationAnchor } from '../core/ScreenSpaceControls.js';
 
 
@@ -850,36 +851,45 @@ const handleMouseMove = (event) => {
 
     if (isDragging) {
         const currentPoint = getSVGCoordinates(event);
-        const newTranslateX = currentPoint.x - dragOffsetX;
-        const newTranslateY = currentPoint.y - dragOffsetY;
+        let newTranslateX = currentPoint.x - dragOffsetX;
+        let newTranslateY = currentPoint.y - dragOffsetY;
 
-        const currentTransform = selectedElement.transform.baseVal.consolidate();
-        if (currentTransform) {
-            const matrix = currentTransform.matrix;
-            const angle = Math.atan2(matrix.b, matrix.a) * 180 / Math.PI;
+        const applyTextTransform = (tx, ty) => {
+            const currentTransform = selectedElement.transform.baseVal.consolidate();
+            if (currentTransform) {
+                const matrix = currentTransform.matrix;
+                const angle = Math.atan2(matrix.b, matrix.a) * 180 / Math.PI;
 
-            const textElement = selectedElement.querySelector('text');
-            if (textElement) {
-                const bbox = textElement.getBBox();
-                const centerX = bbox.x + bbox.width / 2;
-                const centerY = bbox.y + bbox.height / 2;
+                const textElement = selectedElement.querySelector('text');
+                if (textElement) {
+                    const bbox = textElement.getBBox();
+                    const centerX = bbox.x + bbox.width / 2;
+                    const centerY = bbox.y + bbox.height / 2;
 
-                selectedElement.setAttribute('transform',
-                    `translate(${newTranslateX}, ${newTranslateY}) rotate(${angle}, ${centerX}, ${centerY})`
-                );
-            } else {
-                selectedElement.setAttribute('transform', `translate(${newTranslateX}, ${newTranslateY})`);
+                    selectedElement.setAttribute('transform',
+                        `translate(${tx}, ${ty}) rotate(${angle}, ${centerX}, ${centerY})`
+                    );
+                    return;
+                }
             }
-        } else {
-            selectedElement.setAttribute('transform', `translate(${newTranslateX}, ${newTranslateY})`);
+            selectedElement.setAttribute('transform', `translate(${tx}, ${ty})`);
+        };
+
+        applyTextTransform(newTranslateX, newTranslateY);
+
+        const textShape = typeof shapes !== 'undefined' && Array.isArray(shapes)
+            ? shapes.find(shape => shape.shapeName === 'text' && shape.group === selectedElement)
+            : null;
+        const snap = applyDragSnap(textShape || { shapeName: 'text', group: selectedElement }, event);
+        if (snap.dx || snap.dy) {
+            newTranslateX += snap.dx;
+            newTranslateY += snap.dy;
+            applyTextTransform(newTranslateX, newTranslateY);
         }
 
         // Update frame containment for TextShape wrapper
-        if (typeof shapes !== 'undefined' && Array.isArray(shapes)) {
-            const textShape = shapes.find(shape => shape.shapeName === 'text' && shape.group === selectedElement);
-            if (textShape) {
-                textShape.updateFrameContainment();
-            }
+        if (textShape) {
+            textShape.updateFrameContainment();
         }
 
         // Update attached arrows during dragging
@@ -1186,6 +1196,7 @@ const handleMouseUp = (event) => {
     isDragging = false;
     isResizing = false;
     isRotating = false;
+    clearSnapGuides();
     currentResizeHandle = null;
     startPoint = null;
     startBBox = null;

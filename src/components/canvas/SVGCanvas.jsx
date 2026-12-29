@@ -17,6 +17,7 @@ export default function SVGCanvas() {
   const rulersEnabled = useSketchStore((s) => s.rulersEnabled)
   const rulerUnit = useSketchStore((s) => s.rulerUnit)
   const hydrateRulers = useSketchStore((s) => s.hydrateRulers)
+  const hydrateSnapPreferences = useSketchStore((s) => s.hydrateSnapPreferences)
   const resolvedTheme = useUIStore((s) => s.resolvedTheme)
   // Grid strokes come from the theme tokens in globals.css
   // (--lixsketch-grid-fine / --lixsketch-grid-major) so both canvas themes
@@ -92,11 +93,12 @@ export default function SVGCanvas() {
   // Initialize the imperative sketch engine on this SVG element
   useSketchEngine(svgRef, svgReady)
 
-  // Restore the user's grid preference after client hydration.
+  // Restore the user's grid and snap preferences after client hydration.
   useEffect(() => {
     hydrateGrid()
     hydrateRulers()
-  }, [hydrateGrid, hydrateRulers])
+    hydrateSnapPreferences()
+  }, [hydrateGrid, hydrateRulers, hydrateSnapPreferences])
 
   // Expose grid state to engine
   useEffect(() => {

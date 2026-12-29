@@ -3,7 +3,7 @@
 
 import { cleanupAttachments } from '../tools/arrowTool.js';
 import { beginUndoBatch, captureFrameChildStates, endUndoBatch, pushCreateAction, pushTransformAction, pushFrameAttachmentAction, pushDeleteAction } from './UndoRedo.js';
-import { calculateSnap, clearSnapGuides } from './SnapGuides.js';
+import { applyDragSnap, clearSnapGuides } from './SnapGuides.js';
 import { registerRotationAnchor } from './ScreenSpaceControls.js';
 
 let isMultiSelecting = false;
@@ -1375,22 +1375,19 @@ createRotatedControls(angleDiff = 0) {
 
         this.move(dx, dy);
 
-        // Snap guides for multi-selection
-        if (window.__sketchStoreApi && window.__sketchStoreApi.getState().snapToObjects) {
-            const bounds = this.getBounds();
-            if (bounds) {
-                // Create a virtual shape representing the multi-selection bounding box
-                const virtualShape = {
-                    shapeName: 'rectangle',
-                    x: bounds.x,
-                    y: bounds.y,
-                    width: bounds.width,
-                    height: bounds.height,
-                };
-                const snap = calculateSnap(virtualShape, e.shiftKey, e.clientX, e.clientY);
-                if (snap.dx || snap.dy) {
-                    this.move(snap.dx, snap.dy);
-                }
+        // Snap guides and grid snapping for multi-selection
+        const bounds = this.getBounds();
+        if (bounds) {
+            const virtualShape = {
+                shapeName: 'rectangle',
+                x: bounds.x,
+                y: bounds.y,
+                width: bounds.width,
+                height: bounds.height,
+            };
+            const snap = applyDragSnap(virtualShape, e);
+            if (snap.dx || snap.dy) {
+                this.move(snap.dx, snap.dy);
             }
         } else {
             clearSnapGuides();

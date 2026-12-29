@@ -4,7 +4,7 @@ import { getThemeForeground as getThemeStroke } from '../utils/themeColors.js';
 import { pushCreateAction, pushDeleteAction, pushOptionsChangeAction, pushTransformAction, pushFrameAttachmentAction } from '../core/UndoRedo.js';
 import { isTypingTarget } from '../EngineShortcuts.js';
 import { updateAttachedArrows as updateArrowsForShape, cleanupAttachments } from './arrowTool.js';
-import { calculateSnap, clearSnapGuides } from '../core/SnapGuides.js';
+import { applyDragSnap, clearSnapGuides } from '../core/SnapGuides.js';
 
 
 
@@ -346,13 +346,9 @@ function handleMouseMove(e) {
         currentShape.updateAttachedArrows();
 
         // Snap guides
-        if (window.__sketchStoreApi && window.__sketchStoreApi.getState().snapToObjects) {
-            const snap = calculateSnap(currentShape, e.shiftKey, e.clientX, e.clientY);
-            if (snap.dx || snap.dy) {
-                currentShape.move(snap.dx, snap.dy);
-            }
-        } else {
-            clearSnapGuides();
+        const snap = applyDragSnap(currentShape, e);
+        if (snap.dx || snap.dy) {
+            currentShape.move(snap.dx, snap.dy);
         }
     } else if (isResizingStroke && currentShape && currentShape.isSelected) {
         currentShape.updatePosition(resizingAnchorIndex, x, y);
