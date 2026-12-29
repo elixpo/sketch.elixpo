@@ -233,7 +233,8 @@ html[data-site-theme="dark"] body:not(.canvas-mode) .lx-btn:not(.lx-btn-primary)
 .lx-theme-toggle {
   width: 42px;
   height: 42px;
-  padding: 0 10px 0 15px;
+  padding: 0;
+  color: var(--ink);
   justify-content: center;
 }
 .lx-theme-toggle > i { display: block; line-height: 1; }

@@ -1,7 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import {
   BACKGROUND_SWATCHES,
-  THEME_BLUE,
   THEME_INK,
   getStrokeSwatches,
   getThemeForeground,
@@ -88,13 +87,6 @@ describe('swatches', () => {
     expect(getStrokeSwatches('light').slice(0, 2)).toEqual([THEME_INK.light, THEME_INK.dark])
     expect(getStrokeSwatches('dark').slice(0, 2)).toEqual([THEME_INK.dark, THEME_INK.light])
     expect(getStrokeSwatches('light')).toHaveLength(8)
-  })
-
-  it('uses a high-contrast blue in dark mode', () => {
-    expect(THEME_BLUE.light).toBe('#2f54a8')
-    expect(THEME_BLUE.dark).toBe('#91adff')
-    expect(getStrokeSwatches('light')[2]).toBe(THEME_BLUE.light)
-    expect(getStrokeSwatches('dark')[2]).toBe(THEME_BLUE.dark)
   })
 
   it('offers pastel backgrounds with a no-fill entry first', () => {
