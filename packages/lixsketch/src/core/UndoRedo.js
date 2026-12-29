@@ -3,6 +3,7 @@
 import { appearanceEquals, applyAppearance, captureAppearance, initNewShapeAppearance } from './ShapeAppearance.js';
 import { normalizeArrowhead, readArrowheads } from './ArrowHeads.js';
 import { isTypingTarget } from '../EngineShortcuts.js';
+import { applyLayerChange } from './LayerOrder.js';
 
 // Stacks for undo/redo
 const undoStack = [];
@@ -567,6 +568,21 @@ export function pushAppearanceChangeAction(shape, oldState, newState = null) {
     notifyCollaboration();
 }
 
+// `swappedWith` is the neighbour a one-step move traded places with.
+export function pushLayerOrderAction(shape, from, to, swappedWith = null) {
+    undoStack.push({ type: 'layerOrder', shape, from, to, swappedWith });
+    redoStack.length = 0;
+    notifyCollaboration();
+}
+
+// `changes` is a list of { shape, oldGroupId, newGroupId }.
+export function pushGroupChangeAction(changes) {
+    if (!changes.length) return;
+    undoStack.push({ type: 'groupChange', changes });
+    redoStack.length = 0;
+    notifyCollaboration();
+}
+
 export function pushLabelChangeAction(shape, oldState, newState = null) {
     if (!shape) return;
     undoStack.push({
@@ -761,6 +777,18 @@ export function undo() {
         applyLabelSnapshot(action.shape, action.oldState);
         redoStack.push(action);
         notifyCollaboration();
+        return;
+    }
+
+    if (action.type === 'layerOrder') {
+        applyLayerChange(action.shape, action.from, action.swappedWith);
+        redoStack.push(action);
+        return;
+    }
+
+    if (action.type === 'groupChange') {
+        for (const change of action.changes) change.shape.groupId = change.oldGroupId;
+        redoStack.push(action);
         return;
     }
 
@@ -1310,6 +1338,18 @@ export function redo() {
         return;
     }
 
+    if (action.type === 'layerOrder') {
+        applyLayerChange(action.shape, action.to, action.swappedWith);
+        undoStack.push(action);
+        return;
+    }
+
+    if (action.type === 'groupChange') {
+        for (const change of action.changes) change.shape.groupId = change.newGroupId;
+        undoStack.push(action);
+        return;
+    }
+
     if (action.type === 'appearanceChange') {
         applyAppearance(action.shape, action.newState);
         undoStack.push(action);
@@ -1835,6 +1875,8 @@ window.pushDeleteActionWithAttachments = pushDeleteActionWithAttachments;
 window.pushTransformAction = pushTransformAction;
 window.pushOptionsChangeAction = pushOptionsChangeAction;
 window.pushAppearanceChangeAction = pushAppearanceChangeAction;
+window.pushLayerOrderAction = pushLayerOrderAction;
+window.pushGroupChangeAction = pushGroupChangeAction;
 window.pushCreateActionWithAttachments = pushCreateActionWithAttachments;
 window.undo = undo;
 window.redo = redo;
