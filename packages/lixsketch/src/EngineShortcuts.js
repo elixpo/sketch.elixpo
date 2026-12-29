@@ -310,8 +310,9 @@ export function installEngineShortcuts(engine, options = {}) {
                     }
                 }
 
+                let idx = -1;
                 if (shapes) {
-                    const idx = shapes.indexOf(shape);
+                    idx = shapes.indexOf(shape);
                     if (idx !== -1) shapes.splice(idx, 1);
                 }
                 if (typeof window.cleanupAttachments === 'function') {
@@ -332,8 +333,8 @@ export function installEngineShortcuts(engine, options = {}) {
                 }
 
                 if (typeof window.pushDeleteAction === 'function') {
-                    if (childSnapshot) window.pushDeleteAction(shape, { childSnapshot });
-                    else window.pushDeleteAction(shape);
+                    if (childSnapshot) window.pushDeleteAction(shape, { childSnapshot, shapeIndex: idx });
+                    else window.pushDeleteAction(shape, { shapeIndex: idx });
                 }
                 window.currentShape = null;
                 if (typeof window.disableAllSideBars === 'function') {

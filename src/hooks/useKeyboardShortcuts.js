@@ -215,8 +215,9 @@ export default function useKeyboardShortcuts() {
           const shapes = window.shapes
 
           // Remove from shapes array
+          let idx = -1
           if (shapes) {
-            const idx = shapes.indexOf(shape)
+            idx = shapes.indexOf(shape)
             if (idx !== -1) shapes.splice(idx, 1)
           }
 
@@ -238,7 +239,7 @@ export default function useKeyboardShortcuts() {
 
           // Push undo action
           if (typeof window.pushDeleteAction === 'function') {
-            window.pushDeleteAction(shape)
+            window.pushDeleteAction(shape, { shapeIndex: idx })
           }
 
           window.currentShape = null

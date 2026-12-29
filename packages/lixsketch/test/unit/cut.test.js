@@ -5,6 +5,11 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 const node = () => ({
   children: [],
   parentNode: null,
+  get firstChild() { return this.children[0] || null },
+  get nextSibling() {
+    const siblings = this.parentNode?.children
+    return siblings?.[siblings.indexOf(this) + 1] || null
+  },
   style: {},
   addEventListener() {},
   removeEventListener() {},
@@ -13,9 +18,16 @@ const node = () => ({
   querySelector: () => null,
   querySelectorAll: () => [],
   appendChild(child) {
+    return this.insertBefore(child, null)
+  },
+  insertBefore(child, reference) {
+    if (reference === child) return child
+    if (reference && reference.parentNode !== this) throw new Error('Reference is not a child')
     child.parentNode?.removeChild(child)
-    this.children.push(child)
+    const index = reference ? this.children.indexOf(reference) : this.children.length
+    this.children.splice(index, 0, child)
     child.parentNode = this
+    return child
   },
   removeChild(child) {
     this.children.splice(this.children.indexOf(child), 1)

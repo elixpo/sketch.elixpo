@@ -9,6 +9,7 @@ import useAuthStore from '@/store/useAuthStore'
 import { getSessionID } from '@/hooks/useSessionID'
 import { encrypt, generateKey } from '@/utils/encryption'
 import { isRemoteCursorOnly } from '@/utils/canvasMutations'
+import { showToast } from '@/utils/toast'
 import { useProfileStore } from '@/hooks/useGuestProfile'
 import {
   gcLocalScenes,
@@ -138,7 +139,23 @@ const _dbSaveTimestamps = []
 // explicitly requests a cloud save. This prevents an automatic 404 → POST
 // → workspace-limit loop for guest canvases restored from the browser.
 const _automaticCloudSyncBlocked = new Set()
+// Sessions whose cloud scene exists but could not be read (no key, failed
+// decryption). Uploading would replace a scene nobody here has seen.
+const _unreadCloudScenes = new Set()
+// Sessions showing a blank canvas only because the restore failed. Saving
+// it locally would make it look newer than the cloud scene on the next visit.
+const _failedRestores = new Set()
 let _workspaceDeletionInProgress = false
+
+const RESTORE_ERRORS = {
+  locked: 'This canvas is encrypted and its key is not in this browser. Open it with its full link. Changes here will not be saved.',
+  invalid: 'This canvas could not be decrypted. Changes here will not be saved.',
+  unavailable: 'This canvas could not be loaded. Reload to try again. Changes here will not be saved.',
+}
+
+function isCloudSceneProtected(sessionId) {
+  return _unreadCloudScenes.has(sessionId) || _failedRestores.has(sessionId)
+}
 
 export function beginWorkspaceDeletion() {
   _workspaceDeletionInProgress = true
@@ -212,6 +229,7 @@ function saveToLocalStorage({ sync = false, force = false } = {}) {
   const key = getLocalSaveKey()
   const metaKey = getLocalSaveMetaKey()
   if (!key || !metaKey) return false
+  if (_failedRestores.has(window.__sessionID)) return false
   // Nothing changed since the last save: skip serialization entirely.
   if (!force && !_tracker.isDirty() && !(sync && _localWriteInFlight)) return true
 
@@ -251,6 +269,10 @@ async function saveToDb({ force = false, keepalive = false } = {}) {
 
   const sessionId = getSessionID()
   if (!sessionId) return false
+  if (isCloudSceneProtected(sessionId)) {
+    if (force) showToast('Not synced: the cloud copy of this canvas could not be opened.', { tone: 'warn', duration: 5000 })
+    return false
+  }
   if (!force && _automaticCloudSyncBlocked.has(sessionId)) return false
 
   if (isRateLimited()) {
@@ -465,18 +487,30 @@ export default function useAutoSave() {
         setCloudSceneRevision(sessionId, data.revision)
         if (data.missing || !data.encryptedData) {
           _automaticCloudSyncBlocked.add(sessionId)
+          _unreadCloudScenes.delete(sessionId)
+          _failedRestores.delete(sessionId)
           return { status: 'missing', metadata: data }
         }
 
+        // Protected until the scene has actually been read.
+        _unreadCloudScenes.add(sessionId)
         const encKey = useUIStore.getState().loadEncryptionKeyForSession(sessionId)
         if (!encKey) return { status: 'locked', metadata: data }
         const { decrypt } = await import('@/utils/encryption')
-        const decrypted = await decrypt(data.encryptedData, encKey)
-        const sceneData = JSON.parse(decrypted)
-        if (cancelled || sceneData?.format !== 'lixsketch' || !Array.isArray(sceneData.shapes)) {
+        let sceneData
+        try {
+          sceneData = JSON.parse(await decrypt(data.encryptedData, encKey))
+        } catch (err) {
+          console.warn('[AutoSave] Cloud scene could not be decrypted:', err)
           return { status: 'invalid' }
         }
+        if (sceneData?.format !== 'lixsketch' || !Array.isArray(sceneData.shapes)) {
+          return { status: 'invalid' }
+        }
+        _unreadCloudScenes.delete(sessionId)
+        if (cancelled) return { status: 'unavailable' }
 
+        _failedRestores.delete(sessionId)
         _automaticCloudSyncBlocked.delete(sessionId)
         normalizeSceneColorsForTheme(sceneData, useUIStore.getState().resolvedTheme)
         return { status: 'found', sceneData, metadata: data }
@@ -488,7 +522,16 @@ export default function useAutoSave() {
 
     const restoreFromCloud = async (serializer, currentKey) => {
       const cloud = await fetchCloudScene(true)
-      if (cloud.status !== 'found' || cancelled) return false
+      if (cancelled) return false
+      if (cloud.status !== 'found') {
+        const message = RESTORE_ERRORS[cloud.status]
+        if (message && WORKER_URL) {
+          _failedRestores.add(getSessionID())
+          useUIStore.getState().setSaveStatus('failed')
+          showToast(message, { tone: 'warn', duration: 10_000 })
+        }
+        return false
+      }
       serializer.load(cloud.sceneData)
       markSceneLoaded()
       if (currentKey) cacheCloudScene(getSessionID(), cloud.sceneData)
