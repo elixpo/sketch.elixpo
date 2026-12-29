@@ -18,6 +18,13 @@ const NS = 'http://www.w3.org/2000/svg'
 // ============================================================
 
 /**
+ * Remove a trailing // comment, but keep // inside quotes and links.
+ */
+function stripComment(line) {
+  return line.match(/^(?:"[^"]*"|(?<!\w)'[^']*'|(?<=[^\s"'{}])\/\/|(?!\/\/).)*/)[0]
+}
+
+/**
  * Tokenize a LixScript source string into a flat list of tokens.
  * Each token: { type, value, line }
  */
@@ -30,9 +37,7 @@ function tokenize(source) {
     const lineNum = i + 1
 
     // Strip comments
-    const commentIdx = raw.indexOf('//')
-    const line = commentIdx !== -1 ? raw.slice(0, commentIdx) : raw
-    const trimmed = line.trim()
+    const trimmed = stripComment(raw).trim()
     if (!trimmed) continue
 
     tokens.push({ type: 'LINE', value: trimmed, line: lineNum })
