@@ -2,11 +2,8 @@
 // TextShape class - extracted from writeText.js
 // Depends on globals: svg, shapes, currentShape
 
-function extractRotationFromTransform(el) {
-    const t = el.getAttribute("transform") || "";
-    const m = t.match(/rotate\(([^,)]+)/);
-    return m ? parseFloat(m[1]) : 0;
-}
+import { readGroupPlacement, writeGroupPlacement } from './groupPlacement.js';
+
 function updateAttachedArrows(wrapper) {
     if (!wrapper || typeof shapes === "undefined") return;
     shapes.forEach(s => {
@@ -62,47 +59,21 @@ class TextShape {
     
     // Position and dimension properties for frame compatibility
     get x() {
-        const transform = this.group.transform.baseVal.consolidate();
-        return transform ? transform.matrix.e : parseFloat(this.group.getAttribute('data-x')) || 0;
+        return readGroupPlacement(this.group).x;
     }
-    
+
     set x(value) {
-        const transform = this.group.transform.baseVal.consolidate();
-        const currentY = transform ? transform.matrix.f : parseFloat(this.group.getAttribute('data-y')) || 0;
-        const rotation = extractRotationFromTransform(this.group) || 0;
-        const textElement = this.group.querySelector('text');
-        if (textElement) {
-            const bbox = textElement.getBBox();
-            const centerX = bbox.x + bbox.width / 2;
-            const centerY = bbox.y + bbox.height / 2;
-            this.group.setAttribute('transform', `translate(${value}, ${currentY}) rotate(${rotation}, ${centerX}, ${centerY})`);
-        } else {
-            this.group.setAttribute('transform', `translate(${value}, ${currentY})`);
-        }
-        this.group.setAttribute('data-x', value);
+        writeGroupPlacement(this.group, { ...readGroupPlacement(this.group), x: value });
     }
-    
+
     get y() {
-        const transform = this.group.transform.baseVal.consolidate();
-        return transform ? transform.matrix.f : parseFloat(this.group.getAttribute('data-y')) || 0;
+        return readGroupPlacement(this.group).y;
     }
-    
+
     set y(value) {
-        const transform = this.group.transform.baseVal.consolidate();
-        const currentX = transform ? transform.matrix.e : parseFloat(this.group.getAttribute('data-x')) || 0;
-        const rotation = extractRotationFromTransform(this.group) || 0;
-        const textElement = this.group.querySelector('text');
-        if (textElement) {
-            const bbox = textElement.getBBox();
-            const centerX = bbox.x + bbox.width / 2;
-            const centerY = bbox.y + bbox.height / 2;
-            this.group.setAttribute('transform', `translate(${currentX}, ${value}) rotate(${rotation}, ${centerX}, ${centerY})`);
-        } else {
-            this.group.setAttribute('transform', `translate(${currentX}, ${value})`);
-        }
-        this.group.setAttribute('data-y', value);
+        writeGroupPlacement(this.group, { ...readGroupPlacement(this.group), y: value });
     }
-    
+
     get width() {
         const textElement = this.group.querySelector('text');
         if (textElement) {
@@ -130,29 +101,16 @@ class TextShape {
     }
     
     get rotation() {
-        return extractRotationFromTransform(this.group) || 0;
+        return readGroupPlacement(this.group).rotation;
     }
-    
+
     set rotation(value) {
-        const currentTransform = this.group.transform.baseVal.consolidate();
-        const currentX = currentTransform ? currentTransform.matrix.e : 0;
-        const currentY = currentTransform ? currentTransform.matrix.f : 0;
-        const textElement = this.group.querySelector('text');
-        if (textElement) {
-            const bbox = textElement.getBBox();
-            const centerX = bbox.x + bbox.width / 2;
-            const centerY = bbox.y + bbox.height / 2;
-            this.group.setAttribute('transform', `translate(${currentX}, ${currentY}) rotate(${value}, ${centerX}, ${centerY})`);
-        }
+        writeGroupPlacement(this.group, { ...readGroupPlacement(this.group), rotation: value });
     }
 
     move(dx, dy) {
-        const currentTransform = this.group.transform.baseVal.consolidate();
-        const currentX = currentTransform ? currentTransform.matrix.e : 0;
-        const currentY = currentTransform ? currentTransform.matrix.f : 0;
-
-        this.x = currentX + dx;
-        this.y = currentY + dy;
+        const { x, y, rotation } = readGroupPlacement(this.group);
+        writeGroupPlacement(this.group, { x: x + dx, y: y + dy, rotation });
 
         // Only update frame containment if we're actively dragging the shape itself
         // and not being moved by a parent frame
@@ -215,7 +173,7 @@ class TextShape {
             ? parseFloat(this.group.getAttribute('data-y')) : parseFloat(translate?.[2]) || 0;
         const centerX = bbox.x + bbox.width / 2;
         const centerY = bbox.y + bbox.height / 2;
-        const angle = -extractRotationFromTransform(this.group) * Math.PI / 180;
+        const angle = -this.rotation * Math.PI / 180;
         const dx = x - tx - centerX;
         const dy = y - ty - centerY;
         const localX = dx * Math.cos(angle) - dy * Math.sin(angle) + centerX;
