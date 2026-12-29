@@ -1,7 +1,7 @@
 "use client"
 
 import { useEffect, useCallback, useRef } from 'react'
-import useUIStore from '@/store/useUIStore'
+import useUIStore, { hasBlockingModalOpen, hasBlockingStoreModal } from '@/store/useUIStore'
 import useSketchStore from '@/store/useSketchStore'
 import { restoreFocus } from '@/utils/dialogFocus'
 import { getImagePickerKeyAction } from '@elixpo/lixsketch/src/react/components/canvas/imageSourcePickerKey.js'
@@ -9,12 +9,13 @@ import { getImagePickerKeyAction } from '@elixpo/lixsketch/src/react/components/
 export default function ImageSourcePicker() {
   const ref = useRef(null)
   const itemRefs = useRef([])
+  const blockingModalOpen = useUIStore(hasBlockingStoreModal)
   const toggleImageGenerateModal = useUIStore((s) => s.toggleImageGenerateModal)
   const activeTool = useSketchStore((s) => s.activeTool)
   const setActiveTool = useSketchStore((s) => s.setActiveTool)
 
-  // Derive visibility directly from Zustand — no intermediate state
-  const visible = activeTool === 'image'
+  // Derive visibility directly from Zustand — never show while a blocking modal is open
+  const visible = activeTool === 'image' && !blockingModalOpen
 
   const handleGenerateAI = useCallback(() => {
     setActiveTool('select')
@@ -44,12 +45,14 @@ export default function ImageSourcePicker() {
     if (!visible) return
 
     const handleClick = (e) => {
+      if (e.target?.closest?.('[data-image-picker-trigger]')) return
       if (ref.current && !ref.current.contains(e.target)) {
         setActiveTool('select')
       }
     }
 
     const handleKeyDown = (e) => {
+      if (hasBlockingModalOpen(useUIStore.getState())) return
       const tag = e.target?.tagName?.toLowerCase()
       if (tag === 'input' || tag === 'textarea' || e.target?.isContentEditable) return
       if (e.target?.closest?.('[role="dialog"], [role="alertdialog"], [aria-modal="true"]')) return
@@ -97,10 +100,11 @@ export default function ImageSourcePicker() {
       }
     }
 
-    // Delay to avoid catching the click that opened it
+    document.addEventListener('keydown', handleKeyDown, true)
+
+    // Delay outside-click registration to avoid catching the click that opened it
     const timer = setTimeout(() => {
       document.addEventListener('mousedown', handleClick)
-      document.addEventListener('keydown', handleKeyDown, true)
     }, 100)
     return () => {
       clearTimeout(timer)

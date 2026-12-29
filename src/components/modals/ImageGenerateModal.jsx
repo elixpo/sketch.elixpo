@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import useAuthStore from '@/store/useAuthStore'
 import useUIStore from '@/store/useUIStore'
+import { getTabFocusTarget, restoreFocus } from '@/utils/dialogFocus'
 
 const MODELS = [
   { id: 'flux', label: 'Flux', desc: 'Detailed and artistic', cost: '0.002 Pollen / image' },
@@ -100,6 +101,7 @@ export default function ImageGenerateModal() {
   const [connectorLoading, setConnectorLoading] = useState(false)
   const [enabling, setEnabling] = useState(false)
   const abortRef = useRef(null)
+  const dialogRef = useRef(null)
 
   const connectorReady = Boolean(isAuthenticated && connector?.connected && connector?.usePersonalPollen && !connector?.expired)
 
@@ -132,6 +134,43 @@ export default function ImageGenerateModal() {
   const handleClose = useCallback(() => {
     closeModal()
   }, [closeModal])
+
+  useEffect(() => {
+    if (!isOpen) return
+    const opener = document.activeElement
+    const previousFocus =
+      opener && opener !== document.body && typeof opener.focus === 'function'
+        ? opener
+        : null
+
+    const frame = requestAnimationFrame(() => {
+      if (dialogRef.current && !dialogRef.current.contains(document.activeElement)) {
+        dialogRef.current.focus()
+      }
+    })
+
+    const onDocumentKeyDown = (event) => {
+      if (event.key === 'Tab') {
+        const target = getTabFocusTarget(dialogRef.current, document.activeElement, event.shiftKey)
+        if (target && typeof target.focus === 'function') {
+          event.preventDefault()
+          target.focus()
+        }
+      } else if (event.key === 'Escape') {
+        event.preventDefault()
+        event.stopPropagation()
+        event.stopImmediatePropagation()
+        handleClose()
+      }
+    }
+    document.addEventListener('keydown', onDocumentKeyDown)
+
+    return () => {
+      cancelAnimationFrame(frame)
+      document.removeEventListener('keydown', onDocumentKeyDown)
+      restoreFocus(previousFocus)
+    }
+  }, [isOpen, handleClose])
 
   const handleEnable = useCallback(async () => {
     setEnabling(true)
@@ -209,7 +248,12 @@ export default function ImageGenerateModal() {
   }, [generatedImage, handleClose])
 
   const handleKeyDown = useCallback((event) => {
-    if (event.key === 'Escape') handleClose()
+    if (event.key === 'Escape') {
+      event.preventDefault()
+      event.stopPropagation()
+      handleClose()
+      return
+    }
     if (event.key === 'Enter' && (event.ctrlKey || event.metaKey)) {
       event.preventDefault()
       if (generatedImage) handlePlace()
@@ -222,10 +266,10 @@ export default function ImageGenerateModal() {
   return (
     <div className="fixed inset-0 z-9999 flex items-center justify-center font-[lixFont]" onClick={handleClose} onKeyDown={handleKeyDown}>
       <div className="absolute inset-0 bg-black/60 backdrop-blur-sm" />
-      <section className="relative mx-3 max-h-[88vh] w-[92vw] max-w-[900px] overflow-y-auto rounded-2xl border border-border-light bg-surface-card p-5 shadow-2xl sm:p-6" onClick={(event) => event.stopPropagation()}>
+      <section ref={dialogRef} role="dialog" aria-modal="true" aria-labelledby="image-generate-modal-title" tabIndex={-1} className="relative mx-3 max-h-[88vh] w-[92vw] max-w-[900px] overflow-y-auto rounded-2xl border border-border-light bg-surface-card p-5 shadow-2xl sm:p-6 outline-none" onClick={(event) => event.stopPropagation()}>
         <header className="mb-4 flex items-center justify-between">
           <div>
-            <h2 className="flex items-center gap-2.5 text-lg font-medium text-text-primary"><i className="bx bx-image-alt text-xl text-accent" aria-hidden="true" />AI Image Generator</h2>
+            <h2 id="image-generate-modal-title" className="flex items-center gap-2.5 text-lg font-medium text-text-primary"><i className="bx bx-image-alt text-xl text-accent" aria-hidden="true" />AI Image Generator</h2>
             <p className="mt-1 text-[11px] text-text-dim">Image generation only · powered by your Pollinations connector</p>
           </div>
           <div className="flex items-center gap-2">

@@ -1,6 +1,7 @@
 import { create } from 'zustand'
 import useSketchStore from './useSketchStore'
 import { getThemeInk, isThemeOwnedColor, normalizeColor } from '../../utils/themeColors.js'
+import { registerModalOpenChecker } from '../../EngineShortcuts.js'
 
 export const MAX_WORKSPACE_NAME_LENGTH = 20
 
@@ -270,5 +271,19 @@ const useUIStore = create((set, get) => ({
     }
   }
 }))
+
+export function hasBlockingStoreModal(state) {
+  return Boolean(
+    state?.saveModalOpen ||
+    state?.aiModalOpen ||
+    state?.graphModalOpen ||
+    state?.commandPaletteOpen ||
+    state?.exportImageModalOpen ||
+    state?.canvasPropertiesOpen ||
+    state?.imageGenerateModalOpen
+  )
+}
+
+registerModalOpenChecker(() => hasBlockingStoreModal(useUIStore.getState()))
 
 export default useUIStore
