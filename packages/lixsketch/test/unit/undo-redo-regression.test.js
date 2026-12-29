@@ -436,6 +436,104 @@ describe('appearance undo', () => {
   })
 })
 
+describe('selection after undo and redo (#397)', () => {
+  let selection
+
+  const place = (...added) => {
+    const batch = beginUndoBatch()
+    for (const shape of added) {
+      shapes.push(shape)
+      pushCreateAction(shape)
+    }
+    endUndoBatch(batch, 'duplicate')
+  }
+  const select = (...selected) => {
+    for (const shape of selected) {
+      shape.isSelected = true
+      selection.selectedShapes.add(shape)
+    }
+  }
+
+  beforeEach(() => {
+    clearUndoHistory()
+    shapes.length = 0
+    globalThis.currentShape = null
+    globalThis.disableAllSideBars = vi.fn()
+    selection = { selectedShapes: new Set(), updateControls: vi.fn() }
+    window.multiSelection = selection
+    return () => {
+      delete window.multiSelection
+      delete globalThis.disableAllSideBars
+      globalThis.currentShape = null
+    }
+  })
+
+  it('deselects duplicated shapes that undo removes', () => {
+    const copies = [rectangle('a', 0, 0), rectangle('b', 50, 0)]
+    place(...copies)
+    select(...copies)
+    undo()
+    expect(shapes).toEqual([])
+    expect([...selection.selectedShapes]).toEqual([])
+    expect(copies.map(shape => shape.isSelected)).toEqual([false, false])
+    expect(selection.updateControls).toHaveBeenCalled()
+    expect(disableAllSideBars).toHaveBeenCalled()
+  })
+
+  it('keeps the shapes that are still on the canvas selected', () => {
+    const kept = rectangle('kept', 0, 0)
+    const copy = rectangle('copy', 50, 0)
+    place(kept)
+    place(copy)
+    select(kept, copy)
+    undo()
+    expect([...selection.selectedShapes]).toEqual([kept])
+    expect(kept.isSelected).toBe(true)
+    expect(kept.removeSelection).not.toHaveBeenCalled()
+    expect(disableAllSideBars).not.toHaveBeenCalled()
+  })
+
+  it('clears a single selected shape that undo removes', () => {
+    const copy = rectangle('copy', 0, 0)
+    place(copy)
+    copy.isSelected = true
+    globalThis.currentShape = copy
+    undo()
+    expect(currentShape).toBe(null)
+    expect(copy.removeSelection).toHaveBeenCalled()
+  })
+
+  it('keeps a shape that is still being drawn', () => {
+    place(rectangle('placed', 0, 0))
+    const drawing = rectangle('drawing', 50, 0)
+    globalThis.currentShape = drawing
+    undo()
+    expect(currentShape).toBe(drawing)
+    expect(drawing.removeSelection).not.toHaveBeenCalled()
+  })
+
+  it('deselects a shape that redo deletes again', () => {
+    const shape = rectangle('shape', 0, 0)
+    pushDeleteAction(shape, { shapeIndex: 0 })
+    undo()
+    select(shape)
+    redo()
+    expect(shapes).toEqual([])
+    expect([...selection.selectedShapes]).toEqual([])
+  })
+
+  it('leaves the selection alone when nothing was removed', () => {
+    const shape = rectangle('shape', 0, 0)
+    place(shape)
+    pushAppearanceChangeAction(Object.assign(shape, { opacity: 0.2, edges: 'sharp' }), { opacity: 1, edges: 'sharp' })
+    select(shape)
+    globalThis.currentShape = shape
+    undo()
+    expect([...selection.selectedShapes]).toEqual([shape])
+    expect(currentShape).toBe(shape)
+  })
+})
+
 describe('arrowhead undo', () => {
   beforeEach(() => clearUndoHistory())
 
