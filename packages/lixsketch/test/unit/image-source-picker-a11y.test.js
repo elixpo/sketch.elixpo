@@ -148,8 +148,8 @@ describe.each(TOOLBAR_FILES.map((filePath) => [fileLabel(filePath), filePath]))(
     it('preserves Image (9) title and exposes menu popup attributes while open', () => {
       expect(source).toContain("title: 'Image (9)'")
       expect(source).toContain("aria-haspopup={isImageTool ? 'menu' : undefined}")
-      expect(source).toContain('aria-expanded={isImageTool ? isActive : undefined}')
-      expect(source).toContain("aria-controls={isImageTool && isActive ? 'image-source-picker-menu' : undefined}")
+      expect(source).toContain('aria-expanded={isImageTool ? isImagePickerOpen : undefined}')
+      expect(source).toContain("aria-controls={isImagePickerOpen ? 'image-source-picker-menu' : undefined}")
     })
   }
 )

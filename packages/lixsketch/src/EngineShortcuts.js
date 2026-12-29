@@ -110,6 +110,24 @@ export function isTypingTarget(target) {
     return false;
 }
 
+let modalOpenChecker = null;
+
+/**
+ * Internal bridge used by the React layer so engine shortcuts defer to
+ * active React UI modals without pulling React or Zustand into core code.
+ */
+export function registerModalOpenChecker(fn) {
+    modalOpenChecker = typeof fn === 'function' ? fn : null;
+}
+
+export function isBlockingModalOpen() {
+    if (typeof modalOpenChecker === 'function' && modalOpenChecker()) return true;
+    if (typeof document !== 'undefined' && document.querySelector('[role="dialog"][aria-modal="true"], [role="alertdialog"][aria-modal="true"]')) {
+        return true;
+    }
+    return false;
+}
+
 /**
  * Install engine-local keyboard shortcuts on `document`.
  *
@@ -181,6 +199,7 @@ export function installEngineShortcuts(engine, options = {}) {
 
         if (isTypingTarget(e.target)) return;
         if (document.querySelector('.text-edit-overlay:not(.hidden)')) return;
+        if (isBlockingModalOpen()) return;
         if (skipWhen && skipWhen(e)) return;
 
         if (isMod) {
@@ -370,6 +389,7 @@ export function installEngineShortcuts(engine, options = {}) {
     function handleSpaceDown(e) {
         if (e.code !== 'Space' || spaceHeld) return;
         if (isTypingTarget(e.target)) return;
+        if (isBlockingModalOpen()) return;
         if (skipWhen && skipWhen(e)) return;
         e.preventDefault();
         spaceHeld = true;

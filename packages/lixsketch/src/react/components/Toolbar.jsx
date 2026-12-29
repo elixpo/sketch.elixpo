@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react'
 import useSketchStore, { TOOLS } from '../store/useSketchStore'
-import useUIStore from '../store/useUIStore'
+import useUIStore, { hasBlockingStoreModal } from '../store/useUIStore'
 
 // Items are built lazily inside the component body so esbuild's lazy ESM
 // wrapper can't evaluate them before the store module finishes init.
@@ -69,6 +69,7 @@ export default function Toolbar() {
   const toolLock = useSketchStore((s) => s.toolLock)
   const toggleToolLock = useSketchStore((s) => s.toggleToolLock)
   const toggleAIModal = useUIStore((s) => s.toggleAIModal)
+  const blockingModalOpen = useUIStore(hasBlockingStoreModal)
   const [moreOpen, setMoreOpen] = useState(false)
   const [lastMoreItem, setLastMoreItem] = useState(null)
   const moreRef = useRef(null)
@@ -188,6 +189,7 @@ export default function Toolbar() {
         }
 
         const isImageTool = item.tool === TOOLS.IMAGE
+        const isImagePickerOpen = isImageTool && isActive && !blockingModalOpen
         return (
           <button
             key={item.tool}
@@ -195,9 +197,10 @@ export default function Toolbar() {
             title={item.title}
             aria-label={isImageTool ? item.title : undefined}
             aria-haspopup={isImageTool ? 'menu' : undefined}
-            aria-expanded={isImageTool ? isActive : undefined}
-            aria-controls={isImageTool && isActive ? 'image-source-picker-menu' : undefined}
-            onClick={() => setActiveTool(item.tool)}
+            aria-expanded={isImageTool ? isImagePickerOpen : undefined}
+            aria-controls={isImagePickerOpen ? 'image-source-picker-menu' : undefined}
+            data-image-picker-trigger={isImageTool ? '' : undefined}
+            onClick={() => setActiveTool(isImageTool && isActive ? TOOLS.SELECT : item.tool)}
             className={`relative w-[38px] h-[32px] flex items-center justify-center rounded-lg transition-all duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 focus-visible:ring-offset-surface ${
               isActive
                 ? 'bg-accent-blue/20 text-accent-blue'
