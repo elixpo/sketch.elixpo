@@ -13,6 +13,7 @@ async function ensureSceneSerializer() {
 
 import useSketchStore, { TOOLS } from './store/useSketchStore.js';
 import useUIStore from './store/useUIStore.js';
+import { isBlockingModalOpen } from '../EngineShortcuts.js';
 import SVGCanvas from './components/canvas/SVGCanvas.jsx';
 import Toolbar from './components/Toolbar.jsx';
 import Footer from './components/Footer.jsx';
@@ -116,6 +117,7 @@ export default function LixSketchCanvas({
         useUIStore.getState().closeAllModals?.();
         return;
       }
+      if (isBlockingModalOpen()) return;
       const target = e.target;
       const tag = (target?.tagName || '').toLowerCase();
       const isTyping = tag === 'input' || tag === 'textarea' || target?.isContentEditable;

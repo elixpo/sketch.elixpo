@@ -44,9 +44,15 @@ function renderToCanvas(clone, scale, bgColor) {
   })
 }
 
+function isShapeSelected(shape) {
+  return !!window.multiSelection?.selectedShapes?.has(shape) || (shape === window.currentShape && !!shape.isSelected)
+}
+
+// Topmost shape under the pointer, or a selected one when there is one.
 function getShapeAtPoint(x, y) {
   const shapes = window.shapes
   if (!shapes) return null
+  let topmost = null
   // Walk backwards (topmost first)
   for (let i = shapes.length - 1; i >= 0; i--) {
     const shape = shapes[i]
@@ -54,10 +60,11 @@ function getShapeAtPoint(x, y) {
     if (!el) continue
     const rect = el.getBoundingClientRect()
     if (x >= rect.left && x <= rect.right && y >= rect.top && y <= rect.bottom) {
-      return shape
+      if (isShapeSelected(shape)) return shape
+      topmost ||= shape
     }
   }
-  return null
+  return topmost
 }
 
 // ── Menu item components ─────────────────────────────────────
@@ -131,6 +138,10 @@ export default function ContextMenu() {
       e.preventDefault()
       const shape = getShapeAtPoint(e.clientX, e.clientY)
 
+      // The menu actions work on the selection, so it must include the
+      // shape that was right-clicked.
+      if (shape && !useSketchStore.getState().viewMode) window.selectShape?.(shape)
+
       // Also check if there's a currentShape selected
       const current = window.currentShape || null
 
@@ -181,8 +192,8 @@ export default function ContextMenu() {
   }
 
   const handleCut = () => {
-    handleCopy()
-    handleDeleteShape()
+    window.cutSelected?.()
+    close()
   }
 
   const handleSelectAll = () => {
@@ -264,8 +275,9 @@ export default function ContextMenu() {
       shape.containedShapes = []
     }
 
+    let idx = -1
     if (shapes) {
-      const idx = shapes.indexOf(shape)
+      idx = shapes.indexOf(shape)
       if (idx !== -1) shapes.splice(idx, 1)
     }
     if (typeof window.cleanupAttachments === 'function') window.cleanupAttachments(shape)
@@ -283,8 +295,8 @@ export default function ContextMenu() {
     }
 
     if (typeof window.pushDeleteAction === 'function') {
-      if (childSnapshot) window.pushDeleteAction(shape, { childSnapshot })
-      else window.pushDeleteAction(shape)
+      if (childSnapshot) window.pushDeleteAction(shape, { childSnapshot, shapeIndex: idx })
+      else window.pushDeleteAction(shape, { shapeIndex: idx })
     }
     window.currentShape = null
     if (typeof window.disableAllSideBars === 'function') window.disableAllSideBars()
@@ -339,35 +351,14 @@ export default function ContextMenu() {
   // Mirror the Ctrl+G / Ctrl+Shift+G behavior so the right-click menu
   // is a discoverable alternative.
   const handleGroup = () => {
-    const ms = window.multiSelection
-    const sel = ms?.selectedShapes
-    const targets = sel && sel.size > 1
-      ? Array.from(sel)
-      : (window.currentShape ? [window.currentShape] : [])
-    if (targets.length > 1) {
-      const newId = `g-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`
-      for (const s of targets) s.groupId = newId
-      if (typeof ms?.updateControls === 'function') ms.updateControls()
-      showToast(`Grouped ${targets.length} shapes`, { tone: 'success' })
-    }
+    const grouped = window.__canvasCommands?.groupSelection()
+    if (grouped) showToast(`Grouped ${grouped} shapes`, { tone: 'success' })
     close()
   }
 
   const handleUngroup = () => {
-    const ms = window.multiSelection
-    const sel = ms?.selectedShapes
-    const targets = sel && sel.size > 0
-      ? Array.from(sel)
-      : (window.currentShape ? [window.currentShape] : [])
-    const groupIds = new Set(targets.map(s => s.groupId).filter(Boolean))
-    if (groupIds.size > 0 && Array.isArray(window.shapes)) {
-      let cleared = 0
-      for (const s of window.shapes) {
-        if (s.groupId && groupIds.has(s.groupId)) { s.groupId = null; cleared++ }
-      }
-      if (typeof ms?.updateControls === 'function') ms.updateControls()
-      showToast(`Ungrouped ${cleared} shapes`, { tone: 'success' })
-    }
+    const ungrouped = window.__canvasCommands?.ungroupSelection()
+    if (ungrouped) showToast(`Ungrouped ${ungrouped} shapes`, { tone: 'success' })
     close()
   }
 

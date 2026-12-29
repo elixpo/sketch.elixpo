@@ -20,6 +20,7 @@ import {
   createAsyncSceneStore,
   createLocalSceneStore,
 } from '@elixpo/lixsketch/src/core/ScenePersistence.js'
+import { removeSyncedScenes } from '@/utils/localSceneSync'
 
 const DB_NAME = 'lixsketch-local'
 const STORE_NAME = 'kv'
@@ -145,13 +146,8 @@ export function saveSceneLocalSync(key, scene, json = JSON.stringify(scene)) {
     return { ...store.write(key, scene, json), via: 'localStorage' }
   } catch (err) {
     if (!isQuotaError(err)) throw err
-    // Last resort: drop other sessions' buffers and retry once.
-    for (let i = localStorage.length - 1; i >= 0; i--) {
-      const k = localStorage.key(i)
-      if (k && k.startsWith('lixsketch-autosave') && !k.startsWith('lixsketch-autosave-meta') && k !== key) {
-        localStorage.removeItem(k)
-      }
-    }
+    // Last resort: drop other sessions' synced buffers and retry once.
+    removeSyncedScenes(key.slice('lixsketch-autosave-'.length))
     store.forget(key)
     return { ...store.write(key, scene, json), via: 'localStorage' }
   }

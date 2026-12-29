@@ -2,7 +2,7 @@
 // Multi-selection system - copied from selection.js
 
 import { cleanupAttachments } from '../tools/arrowTool.js';
-import { beginUndoBatch, captureFrameChildStates, endUndoBatch, pushCreateAction, pushTransformAction, pushFrameAttachmentAction, pushDeleteAction } from './UndoRedo.js';
+import { beginUndoBatch, captureFrameChildStates, captureGroupPlacement, endUndoBatch, pushCreateAction, pushTransformAction, pushFrameAttachmentAction, pushDeleteAction } from './UndoRedo.js';
 import { calculateSnap, clearSnapGuides } from './SnapGuides.js';
 import { registerRotationAnchor } from './ScreenSpaceControls.js';
 
@@ -296,8 +296,13 @@ class MultiSelection {
                 return { x: shape.x, y: shape.y, width: shape.width || 0, height: shape.height || 0, userWidth: shape.userWidth, userHeight: shape.userHeight, rotation: shape.rotation || 0, parentFrame: shape.parentFrame || null };
             case 'freehandStroke':
                 return { x: shape.x, y: shape.y, width: shape.width, height: shape.height, rotation: shape.rotation || 0, points: JSON.parse(JSON.stringify(shape.points)), parentFrame: shape.parentFrame || null };
-            default:
-                return { x: shape.x || 0, y: shape.y || 0, width: shape.width || 0, height: shape.height || 0, rotation: shape.rotation || 0, parentFrame: shape.parentFrame || null };
+            default: {
+                const state = { x: shape.x || 0, y: shape.y || 0, width: shape.width || 0, height: shape.height || 0, rotation: shape.rotation || 0, parentFrame: shape.parentFrame || null };
+                if ((shape.shapeName === 'text' || shape.shapeName === 'code') && shape.group) {
+                    state.placement = captureGroupPlacement(shape.group);
+                }
+                return state;
+            }
         }
     }
 
@@ -310,6 +315,7 @@ class MultiSelection {
             const newState = this._captureShapeState(shape);
             // Check if anything actually changed
             const changed = Object.keys(oldState).some(key => {
+                if (key === 'placement') return false; // same values as x/y/rotation, as strings
                 if (key === 'points' || key === 'startPoint' || key === 'endPoint') return JSON.stringify(oldState[key]) !== JSON.stringify(newState[key]);
                 if (key === 'containedShapes') {
                     const compact = entries => (entries || []).map(entry => ({
@@ -1493,6 +1499,47 @@ function moveSelectedShapes(dx, dy) {
     multiSelection.move(dx, dy);
 }
 
+function focusShape(shape) {
+    // Set new current shape
+    currentShape = shape;
+
+    // Trigger the shape's own selection handling
+    if (typeof shape.addAnchors === 'function') {
+        shape.addAnchors();
+        shape.isSelected = true;
+    } else if (typeof shape.createSelection === 'function') {
+        shape.createSelection();
+        shape.isSelected = true;
+    } else if (typeof shape.selectShape === 'function') {
+        shape.selectShape();
+        shape.isSelected = true;
+    } else if (typeof shape.selectFrame === 'function') {
+        shape.selectFrame();
+    }
+
+    // Update sidebar if function exists
+    if (typeof shape.updateSidebar === 'function') {
+        shape.updateSidebar();
+    }
+}
+
+/**
+ * Select one shape (with its group-mates), as a click would. Keeps the
+ * selection when the shape is already part of it.
+ */
+function selectShape(shape) {
+    if (!shape || multiSelection.selectedShapes.has(shape)) return;
+    if (currentShape === shape && shape.isSelected) return;
+    if (currentShape) {
+        currentShape.isSelected = false;
+        if (typeof currentShape.removeSelection === 'function') currentShape.removeSelection();
+    }
+    multiSelection.clearSelection();
+    const mates = shape.groupId ? shapes.filter(s => s.groupId === shape.groupId) : [];
+    if (mates.length > 1) mates.forEach(mate => multiSelection.addShape(mate));
+    else focusShape(shape);
+}
+
 function handleMultiSelectionMouseDown(e) {
     if (!e.target) return false;
     const { x, y } = getSVGCoordsFromMouse(e);
@@ -1647,27 +1694,7 @@ function handleMultiSelectionMouseDown(e) {
             }
         }
 
-        // Set new current shape
-        currentShape = clickedShape;
-
-        // Trigger the shape's own selection handling
-        if (typeof clickedShape.addAnchors === 'function') {
-            clickedShape.addAnchors();
-            clickedShape.isSelected = true;
-        } else if (typeof clickedShape.createSelection === 'function') {
-            clickedShape.createSelection();
-            clickedShape.isSelected = true;
-        } else if (typeof clickedShape.selectShape === 'function') {
-            clickedShape.selectShape();
-            clickedShape.isSelected = true;
-        } else if (typeof clickedShape.selectFrame === 'function') {
-            clickedShape.selectFrame();
-        }
-
-        // Update sidebar if function exists
-        if (typeof clickedShape.updateSidebar === 'function') {
-            clickedShape.updateSidebar();
-        }
+        focusShape(clickedShape);
 
         return false; // Let individual handlers also process for drag setup
     }
@@ -1883,10 +1910,11 @@ document.addEventListener('keydown', (e) => {
     }
 });
 
-function deleteSelectedShapes() {
+function deleteSelectedShapes({ confirmReset = true } = {}) {
     if (multiSelection.selectedShapes.size === 0) return;
 
     if (
+        confirmReset &&
         Array.isArray(window.shapes) &&
         window.shapes.length > 0 &&
         multiSelection.selectedShapes.size >= window.shapes.length &&
@@ -2069,6 +2097,7 @@ window.clearAllSelections = clearAllSelections;
 window.multiSelection = multiSelection;
 window.cancelActiveMultiSelectionDrag = cancelActiveMultiSelectionDrag;
 window.deleteSelectedShapes = deleteSelectedShapes;
+window.selectShape = selectShape;
 window.frameSelectedShapes = frameSelectedShapes;
 
 export {
