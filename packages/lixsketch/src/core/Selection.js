@@ -2,7 +2,7 @@
 // Multi-selection system - copied from selection.js
 
 import { cleanupAttachments } from '../tools/arrowTool.js';
-import { beginUndoBatch, captureFrameChildStates, endUndoBatch, pushCreateAction, pushTransformAction, pushFrameAttachmentAction, pushDeleteAction } from './UndoRedo.js';
+import { beginUndoBatch, captureFrameChildStates, captureGroupPlacement, endUndoBatch, pushCreateAction, pushTransformAction, pushFrameAttachmentAction, pushDeleteAction } from './UndoRedo.js';
 import { calculateSnap, clearSnapGuides } from './SnapGuides.js';
 import { registerRotationAnchor } from './ScreenSpaceControls.js';
 
@@ -296,8 +296,13 @@ class MultiSelection {
                 return { x: shape.x, y: shape.y, width: shape.width || 0, height: shape.height || 0, userWidth: shape.userWidth, userHeight: shape.userHeight, rotation: shape.rotation || 0, parentFrame: shape.parentFrame || null };
             case 'freehandStroke':
                 return { x: shape.x, y: shape.y, width: shape.width, height: shape.height, rotation: shape.rotation || 0, points: JSON.parse(JSON.stringify(shape.points)), parentFrame: shape.parentFrame || null };
-            default:
-                return { x: shape.x || 0, y: shape.y || 0, width: shape.width || 0, height: shape.height || 0, rotation: shape.rotation || 0, parentFrame: shape.parentFrame || null };
+            default: {
+                const state = { x: shape.x || 0, y: shape.y || 0, width: shape.width || 0, height: shape.height || 0, rotation: shape.rotation || 0, parentFrame: shape.parentFrame || null };
+                if ((shape.shapeName === 'text' || shape.shapeName === 'code') && shape.group) {
+                    state.placement = captureGroupPlacement(shape.group);
+                }
+                return state;
+            }
         }
     }
 
@@ -310,6 +315,7 @@ class MultiSelection {
             const newState = this._captureShapeState(shape);
             // Check if anything actually changed
             const changed = Object.keys(oldState).some(key => {
+                if (key === 'placement') return false; // same values as x/y/rotation, as strings
                 if (key === 'points' || key === 'startPoint' || key === 'endPoint') return JSON.stringify(oldState[key]) !== JSON.stringify(newState[key]);
                 if (key === 'containedShapes') {
                     const compact = entries => (entries || []).map(entry => ({

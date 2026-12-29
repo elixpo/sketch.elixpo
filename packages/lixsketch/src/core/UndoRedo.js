@@ -216,8 +216,70 @@ export function pushCreateActionWithAttachments(shape) {
     notifyCollaboration();
 }
 
+const PLACEMENT_ATTRIBUTES = ['transform', 'data-x', 'data-y'];
+const BACKGROUND_ATTRIBUTES = ['x', 'y', 'width', 'height'];
+
+function readAttributes(element, names) {
+    return Object.fromEntries(names.map(name => [name, element.getAttribute(name)]));
+}
+
+function writeAttributes(element, attributes) {
+    for (const [name, value] of Object.entries(attributes)) {
+        if (value === null) element.removeAttribute(name);
+        else element.setAttribute(name, value);
+    }
+}
+
+// Text and code blocks live entirely in their group's attributes, so their
+// history keeps those as they are instead of rebuilding them from numbers.
+export function captureGroupPlacement(group) {
+    const background = group.querySelector('.code-background');
+    return {
+        group: readAttributes(group, PLACEMENT_ATTRIBUTES),
+        fontSize: group.querySelector('text')?.getAttribute('font-size') ?? null,
+        background: background ? readAttributes(background, BACKGROUND_ATTRIBUTES) : null,
+    };
+}
+
+function isGroupShape(shape) {
+    return (shape.shapeName === 'code' || shape.shapeName === 'text') && !!shape.group;
+}
+
+function applyGroupState(shape, state) {
+    const { placement } = state;
+    if (placement) {
+        const text = shape.group.querySelector('text');
+        // Only a resize touches the text itself.
+        if (text && placement.fontSize !== text.getAttribute('font-size')) {
+            writeAttributes(text, { 'font-size': placement.fontSize });
+            const background = shape.group.querySelector('.code-background');
+            if (background && placement.background) writeAttributes(background, placement.background);
+        }
+        writeAttributes(shape.group, placement.group);
+    } else {
+        for (const key of ['x', 'y', 'rotation']) {
+            if (state[key] !== undefined) shape[key] = state[key];
+        }
+    }
+    if (typeof shape.updateAttachedArrows === 'function') shape.updateAttachedArrows();
+    if (selectedElement === shape.group && updateSelectionFeedback) {
+        setTimeout(updateSelectionFeedback, 0);
+    }
+}
+
 export function pushTransformAction(shape, oldPos, newPos) {
-    if (shape.shapeName === 'frame') {
+    if (shape.type === 'code' && !shape.group) {
+        // The code tool passes a stand-in around the DOM group.
+        shape = shapes.find(s => s.group === shape.element) || shape;
+    }
+    if (isGroupShape(shape)) {
+        const pickState = ({ x, y, rotation, placement }) => ({ x, y, rotation, placement });
+        const action = { type: 'transform', shape, oldPos: pickState(oldPos), newPos: pickState(newPos) };
+        const oldFrame = oldPos.parentFrame || null;
+        const newFrame = newPos.parentFrame || null;
+        if (oldFrame !== newFrame) action.frameAttachment = { oldFrame, newFrame };
+        undoStack.push(action);
+    } else if (shape.shapeName === 'frame') {
         // Frame transforms can resize and rotate heterogeneous children.
         // Reconstructing their old geometry from the frame delta loses arrow
         // endpoints, circle radii and freehand points. Prefer the snapshot
@@ -1027,7 +1089,9 @@ export function undo() {
             }
         }
         
-        if (action.shape.type === 'text') {
+        if (isGroupShape(action.shape)) {
+            applyGroupState(action.shape, action.oldPos);
+        } else if (action.shape.type === 'text') {
             // Enhanced text transform undo
             const textElement = (action.shape.element || action.shape).querySelector('text');
             if (textElement && action.oldPos.fontSize !== undefined) {
@@ -1567,7 +1631,9 @@ export function redo() {
             }
         }
         
-        if (action.shape.type === 'text') {
+        if (isGroupShape(action.shape)) {
+            applyGroupState(action.shape, action.newPos);
+        } else if (action.shape.type === 'text') {
             // Enhanced text transform redo
             const textElement = (action.shape.element || action.shape).querySelector('text');
             if (textElement && action.newPos.fontSize !== undefined) {
