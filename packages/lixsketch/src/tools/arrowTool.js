@@ -1,7 +1,7 @@
 /* eslint-disable */
 import { getThemeForeground as getThemeStroke } from '../utils/themeColors.js';
 // Arrow tool event handlers - extracted from drawArrow.js
-import { pushCreateAction, pushDeleteAction, pushOptionsChangeAction, pushTransformAction, pushFrameAttachmentAction, beginUndoBatch, endUndoBatch } from '../core/UndoRedo.js';
+import { pushCreateAction, pushDeleteAction, pushOptionsChangeAction, pushTransformAction, pushFrameAttachmentAction, beginUndoBatch, endUndoBatch, noteDetachedArrowEnds } from '../core/UndoRedo.js';
 import { isTypingTarget } from '../EngineShortcuts.js';
 import { calculateSnap, clearSnapGuides } from '../core/SnapGuides.js';
 import { snapToAngle } from '../core/DrawConstraints.js';
@@ -579,14 +579,22 @@ function cleanupAttachments(deletedShape) {
         targetShape = shapes.find(s => s.group === deletedShape || s.element === deletedShape) || deletedShape;
     }
 
+    const detachedEnds = [];
+    const noteEnd = (arrow, key) => {
+        const { side, offset } = arrow[key];
+        detachedEnds.push({ arrow, key, side, offset: { ...offset } });
+    };
+
     shapes.forEach(shape => {
         if (shape instanceof Arrow) {
             let needsDraw = false;
             if (shape.attachedToStart && shape.attachedToStart.shape === targetShape) {
+                noteEnd(shape, 'attachedToStart');
                 shape.detachFromShape(true);
                 needsDraw = true;
             }
             if (shape.attachedToEnd && shape.attachedToEnd.shape === targetShape) {
+                noteEnd(shape, 'attachedToEnd');
                 shape.detachFromShape(false);
                 needsDraw = true;
             }
@@ -595,6 +603,8 @@ function cleanupAttachments(deletedShape) {
             }
         }
     });
+    // Undoing the delete re-attaches these.
+    noteDetachedArrowEnds(targetShape, detachedEnds);
 }
 
 // Expose arrow tool settings on window for React sidebar bridge

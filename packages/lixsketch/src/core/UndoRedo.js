@@ -83,6 +83,33 @@ export function pushCreateAction(shape, meta = null) {
     notifyCollaboration();
 }
 
+// Arrow ends that cleanupAttachments() just detached, keyed by the deleted
+// shape. pushDeleteAction() runs later in the same delete and stores them.
+const detachedArrowEnds = new WeakMap();
+
+export function noteDetachedArrowEnds(shape, ends) {
+    detachedArrowEnds.set(shape, ends);
+    // Not every cleanup is followed by a delete action (e.g. a peer's delete),
+    // so do not let the entry outlive the current one.
+    queueMicrotask(() => detachedArrowEnds.delete(shape));
+}
+
+function reattachArrowEnds(action) {
+    for (const { arrow, key, side, offset } of action.detachedArrows || []) {
+        if (!shapes.includes(arrow) || arrow[key]) continue;
+        arrow[key] = { shape: action.shape, side, offset: { ...offset } };
+        arrow.updateAttachments();
+    }
+}
+
+function detachArrowEnds(action) {
+    for (const { arrow, key } of action.detachedArrows || []) {
+        if (arrow[key]?.shape !== action.shape) continue;
+        arrow[key] = null;
+        arrow.draw();
+    }
+}
+
 export function pushDeleteAction(shape, meta = null) {
     // Issue #24 bug #7: when the deleted shape is a frame, the caller may
     // pass `meta.childSnapshot` — the contained shape REFERENCES at the
@@ -93,6 +120,8 @@ export function pushDeleteAction(shape, meta = null) {
     if (Number.isInteger(meta?.shapeIndex)) action.shapeIndex = meta.shapeIndex;
     if (meta?.parentFrame) action.parentFrame = meta.parentFrame;
     if (Number.isInteger(meta?.frameIndex)) action.frameIndex = meta.frameIndex;
+    const detachedArrows = detachedArrowEnds.get(shape);
+    if (detachedArrows?.length) action.detachedArrows = detachedArrows;
     undoStack.push(action);
 
     // Clear redo stack when new action is performed
@@ -1085,6 +1114,7 @@ export function undo() {
             }
         }
         restoreDeletedShapeFrame(action);
+        reattachArrowEnds(action);
         redoStack.push(action);
         return;
     }
@@ -1576,6 +1606,7 @@ export function redo() {
     
     if (action.type === 'delete') {
         detachDeletedShapeFrame(action);
+        detachArrowEnds(action);
         if (action.shape.type === 'text') {
             // Handle text deletion redo
             if ((action.shape.element || action.shape).parentNode) {
