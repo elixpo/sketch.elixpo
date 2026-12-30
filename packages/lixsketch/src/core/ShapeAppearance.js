@@ -234,11 +234,13 @@ export function roundedRectPath(width, height, radius = adaptiveRadius(width, he
 
 /** RoughJS drawable for a rectangle honouring its edges. */
 export function roughRectangle(rc, width, height, options, edges) {
+    // Single stroke pass: prevent RoughJS's overlapping double-strand effect.
+    const roughOptions = { ...options, disableMultiStroke: true };
     if (normalizeEdges(edges) === 'round') {
         const r = adaptiveRadius(width, height);
-        if (r > 0) return rc.path(roundedRectPath(width, height, r), options);
+        if (r > 0) return rc.path(roundedRectPath(width, height, r), roughOptions);
     }
-    return rc.rectangle(0, 0, width, height, options);
+    return rc.rectangle(0, 0, width, height, roughOptions);
 }
 
 /**
