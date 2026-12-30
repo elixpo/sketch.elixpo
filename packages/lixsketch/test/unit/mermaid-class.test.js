@@ -72,6 +72,14 @@ describe('class diagram parser', () => {
         expect(parse('classDiagram\ndirection LR\nA <|-- B').direction).toBe('LR')
     })
 
+    it.each(['Click', 'Link', 'Callback'])('keeps a class named %s', (name) => {
+        const d = parse(`classDiagram
+  A --> ${name}
+  ${name} --> B`)
+        expect(d.classes.map(c => c.id)).toEqual(['A', name, 'B'])
+        expect(d.relations).toHaveLength(2)
+    })
+
     it('applies classDef / cssClass / ::: / style colours', () => {
         const d = parse('classDiagram\nclass A:::hot\nclass B\ncssClass "B" hot\nstyle C fill:#00f\nclassDef hot fill:#f00,color:#fff\nA --> B\nB --> C')
         expect(d.classes.map(c => c.style)).toEqual([{ fill: '#f00', labelColor: '#fff' }, { fill: '#f00', labelColor: '#fff' }, { fill: '#00f' }])

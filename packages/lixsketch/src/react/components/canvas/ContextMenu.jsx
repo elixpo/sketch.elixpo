@@ -5,37 +5,59 @@ import useSketchStore from '../../store/useSketchStore'
 import useUIStore from '../../store/useUIStore'
 import { showToast } from '../../utils/toast'
 import AlignDistributeGroup from './AlignDistributeGroup'
+import { DEFAULT_CANVAS_BACKGROUNDS } from '../../utils/canvasBackgrounds'
 
 // ── Helpers ──────────────────────────────────────────────────
+
+function getActiveCanvasBackground() {
+  const canvasBackground = useSketchStore.getState().canvasBackground
+  if (canvasBackground) return canvasBackground
+  const theme = useUIStore.getState().theme
+  const resolved = theme === 'system'
+    ? (window.matchMedia?.('(prefers-color-scheme: dark)').matches ? 'dark' : 'light')
+    : (theme === 'light' ? 'light' : 'dark')
+  return DEFAULT_CANVAS_BACKGROUNDS[resolved]
+}
 
 function getCleanSVG() {
   const svgEl = window.svg
   if (!svgEl) return null
   const clone = svgEl.cloneNode(true)
   clone.querySelectorAll(
-    '[data-selection], .selection-handle, .resize-handle, .rotation-handle, .anchor, .rotate-anchor, .resize-anchor, .rotation-anchor, .selection-outline'
+    '[data-selection], .selection-handle, .resize-handle, .rotation-handle, .anchor, .rotate-anchor, .resize-anchor, .rotation-anchor, .selection-outline, [fill="url(#grid-large)"]'
   ).forEach((el) => el.remove())
+  clone.style.background = 'none'
+  clone.style.backgroundColor = 'transparent'
   return clone
 }
 
 function renderToCanvas(clone, scale, bgColor) {
   return new Promise((resolve) => {
+    const vb = window.svg?.viewBox?.baseVal
+    if (!vb || !clone) { resolve(null); return }
+    const width = Math.max(1, Math.ceil(vb.width * scale))
+    const height = Math.max(1, Math.ceil(vb.height * scale))
+    clone.setAttribute('width', width)
+    clone.setAttribute('height', height)
+    clone.style.width = `${width}px`
+    clone.style.height = `${height}px`
     const svgData = new XMLSerializer().serializeToString(clone)
-    const vb = window.svg.viewBox.baseVal
     const canvas = document.createElement('canvas')
-    canvas.width = vb.width * scale
-    canvas.height = vb.height * scale
+    canvas.width = width
+    canvas.height = height
     const ctx = canvas.getContext('2d')
-    ctx.scale(scale, scale)
+    if (!ctx) { resolve(null); return }
+    ctx.imageSmoothingEnabled = true
+    ctx.imageSmoothingQuality = 'high'
     const img = new Image()
     const blob = new Blob([svgData], { type: 'image/svg+xml;charset=utf-8' })
     const url = URL.createObjectURL(blob)
     img.onload = () => {
       if (bgColor) {
         ctx.fillStyle = bgColor
-        ctx.fillRect(0, 0, vb.width, vb.height)
+        ctx.fillRect(0, 0, width, height)
       }
-      ctx.drawImage(img, 0, 0, vb.width, vb.height)
+      ctx.drawImage(img, 0, 0, width, height)
       URL.revokeObjectURL(url)
       resolve(canvas)
     }
@@ -208,7 +230,7 @@ export default function ContextMenu() {
   const handleCopyPNG = async () => {
     const clone = getCleanSVG()
     if (!clone) { close(); return }
-    const canvas = await renderToCanvas(clone, 2, '#121212')
+    const canvas = await renderToCanvas(clone, 2, getActiveCanvasBackground())
     if (!canvas) { close(); return }
     canvas.toBlob((blob) => {
       if (blob) navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]).catch(() => {})
