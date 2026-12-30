@@ -2,7 +2,9 @@
 // Undo/Redo system - copied from undoAndRedo.js
 import { appearanceEquals, applyAppearance, captureAppearance, initNewShapeAppearance } from './ShapeAppearance.js';
 import { normalizeArrowhead, readArrowheads } from './ArrowHeads.js';
+import { restoreLayerPosition } from './LayerOrder.js';
 import { isTypingTarget } from '../EngineShortcuts.js';
+import { applyLayerChange } from './LayerOrder.js';
 
 // Stacks for undo/redo
 const undoStack = [];
@@ -82,6 +84,33 @@ export function pushCreateAction(shape, meta = null) {
     notifyCollaboration();
 }
 
+// Arrow ends that cleanupAttachments() just detached, keyed by the deleted
+// shape. pushDeleteAction() runs later in the same delete and stores them.
+const detachedArrowEnds = new WeakMap();
+
+export function noteDetachedArrowEnds(shape, ends) {
+    detachedArrowEnds.set(shape, ends);
+    // Not every cleanup is followed by a delete action (e.g. a peer's delete),
+    // so do not let the entry outlive the current one.
+    queueMicrotask(() => detachedArrowEnds.delete(shape));
+}
+
+function reattachArrowEnds(action) {
+    for (const { arrow, key, side, offset } of action.detachedArrows || []) {
+        if (!shapes.includes(arrow) || arrow[key]) continue;
+        arrow[key] = { shape: action.shape, side, offset: { ...offset } };
+        arrow.updateAttachments();
+    }
+}
+
+function detachArrowEnds(action) {
+    for (const { arrow, key } of action.detachedArrows || []) {
+        if (arrow[key]?.shape !== action.shape) continue;
+        arrow[key] = null;
+        arrow.draw();
+    }
+}
+
 export function pushDeleteAction(shape, meta = null) {
     // Issue #24 bug #7: when the deleted shape is a frame, the caller may
     // pass `meta.childSnapshot` — the contained shape REFERENCES at the
@@ -89,9 +118,11 @@ export function pushDeleteAction(shape, meta = null) {
     // when the frame is restored, instead of leaving an empty box.
     const action = { type: 'delete', shape };
     if (meta && meta.childSnapshot) action.childSnapshot = meta.childSnapshot;
-    if (Number.isInteger(meta?.shapeIndex)) action.shapeIndex = meta.shapeIndex;
+    if (Number.isInteger(meta?.shapeIndex) && meta.shapeIndex >= 0) action.shapeIndex = meta.shapeIndex;
     if (meta?.parentFrame) action.parentFrame = meta.parentFrame;
     if (Number.isInteger(meta?.frameIndex)) action.frameIndex = meta.frameIndex;
+    const detachedArrows = detachedArrowEnds.get(shape);
+    if (detachedArrows?.length) action.detachedArrows = detachedArrows;
     undoStack.push(action);
 
     // Clear redo stack when new action is performed
@@ -216,8 +247,70 @@ export function pushCreateActionWithAttachments(shape) {
     notifyCollaboration();
 }
 
+const PLACEMENT_ATTRIBUTES = ['transform', 'data-x', 'data-y'];
+const BACKGROUND_ATTRIBUTES = ['x', 'y', 'width', 'height'];
+
+function readAttributes(element, names) {
+    return Object.fromEntries(names.map(name => [name, element.getAttribute(name)]));
+}
+
+function writeAttributes(element, attributes) {
+    for (const [name, value] of Object.entries(attributes)) {
+        if (value === null) element.removeAttribute(name);
+        else element.setAttribute(name, value);
+    }
+}
+
+// Text and code blocks live entirely in their group's attributes, so their
+// history keeps those as they are instead of rebuilding them from numbers.
+export function captureGroupPlacement(group) {
+    const background = group.querySelector('.code-background');
+    return {
+        group: readAttributes(group, PLACEMENT_ATTRIBUTES),
+        fontSize: group.querySelector('text')?.getAttribute('font-size') ?? null,
+        background: background ? readAttributes(background, BACKGROUND_ATTRIBUTES) : null,
+    };
+}
+
+function isGroupShape(shape) {
+    return (shape.shapeName === 'code' || shape.shapeName === 'text') && !!shape.group;
+}
+
+function applyGroupState(shape, state) {
+    const { placement } = state;
+    if (placement) {
+        const text = shape.group.querySelector('text');
+        // Only a resize touches the text itself.
+        if (text && placement.fontSize !== text.getAttribute('font-size')) {
+            writeAttributes(text, { 'font-size': placement.fontSize });
+            const background = shape.group.querySelector('.code-background');
+            if (background && placement.background) writeAttributes(background, placement.background);
+        }
+        writeAttributes(shape.group, placement.group);
+    } else {
+        for (const key of ['x', 'y', 'rotation']) {
+            if (state[key] !== undefined) shape[key] = state[key];
+        }
+    }
+    if (typeof shape.updateAttachedArrows === 'function') shape.updateAttachedArrows();
+    if (selectedElement === shape.group && updateSelectionFeedback) {
+        setTimeout(updateSelectionFeedback, 0);
+    }
+}
+
 export function pushTransformAction(shape, oldPos, newPos) {
-    if (shape.shapeName === 'frame') {
+    if (shape.type === 'code' && !shape.group) {
+        // The code tool passes a stand-in around the DOM group.
+        shape = shapes.find(s => s.group === shape.element) || shape;
+    }
+    if (isGroupShape(shape)) {
+        const pickState = ({ x, y, rotation, placement }) => ({ x, y, rotation, placement });
+        const action = { type: 'transform', shape, oldPos: pickState(oldPos), newPos: pickState(newPos) };
+        const oldFrame = oldPos.parentFrame || null;
+        const newFrame = newPos.parentFrame || null;
+        if (oldFrame !== newFrame) action.frameAttachment = { oldFrame, newFrame };
+        undoStack.push(action);
+    } else if (shape.shapeName === 'frame') {
         // Frame transforms can resize and rotate heterogeneous children.
         // Reconstructing their old geometry from the frame delta loses arrow
         // endpoints, circle radii and freehand points. Prefer the snapshot
@@ -567,6 +660,21 @@ export function pushAppearanceChangeAction(shape, oldState, newState = null) {
     notifyCollaboration();
 }
 
+// `swappedWith` is the neighbour a one-step move traded places with.
+export function pushLayerOrderAction(shape, from, to, swappedWith = null) {
+    undoStack.push({ type: 'layerOrder', shape, from, to, swappedWith });
+    redoStack.length = 0;
+    notifyCollaboration();
+}
+
+// `changes` is a list of { shape, oldGroupId, newGroupId }.
+export function pushGroupChangeAction(changes) {
+    if (!changes.length) return;
+    undoStack.push({ type: 'groupChange', changes });
+    redoStack.length = 0;
+    notifyCollaboration();
+}
+
 export function pushLabelChangeAction(shape, oldState, newState = null) {
     if (!shape) return;
     undoStack.push({
@@ -677,15 +785,52 @@ function applyOptionsSnapshot(shape, options) {
     shape.draw();
 }
 
+function getPlacedCurrentShape() {
+    if (typeof currentShape === 'undefined' || typeof shapes === 'undefined') return null;
+    return currentShape && shapes.includes(currentShape) ? currentShape : null;
+}
+
+// Issue #397: a shape the action took off the canvas must not stay selected,
+// or arrow keys and Delete keep acting on it instead of what is visible.
+// `placedShape` is the current shape if it was on the canvas before the
+// action; one still being drawn is not in `shapes` yet and must be kept.
+// Returns whether anything was deselected.
+function dropRemovedShapesFromSelection(ms, placedShape) {
+    if (typeof shapes === 'undefined') return false;
+    const onCanvas = new Set(shapes);
+    const removed = new Set();
+    for (const shape of ms?.selectedShapes || []) {
+        if (!onCanvas.has(shape)) removed.add(shape);
+    }
+    if (placedShape && !onCanvas.has(placedShape)) {
+        removed.add(placedShape);
+        if (currentShape === placedShape) currentShape = null;
+    }
+    if (removed.size === 0) return false;
+
+    for (const shape of removed) {
+        ms?.selectedShapes?.delete(shape);
+        shape.isSelected = false;
+        try { shape.removeSelection?.(); } catch (err) { console.warn('[UndoRedo] deselect failed:', err); }
+    }
+    // Nothing left selected: its property panel has nothing to edit.
+    const hasCurrent = typeof currentShape !== 'undefined' && !!currentShape;
+    if (!hasCurrent && !ms?.selectedShapes?.size && typeof disableAllSideBars === 'function') {
+        disableAllSideBars();
+    }
+    return true;
+}
+
 // Issue #34 bug #4: refresh the multi-selection outline + handles so it
 // follows the reverted geometry. Without this the selection rect stays
 // pinned to the pre-undo coordinates and the user sees a ghost rect
 // floating away from the shapes it claims to wrap.
-function refreshSelectionAfterAction() {
+function refreshSelectionAfterAction(placedShape) {
     const ms = (typeof window !== 'undefined') ? window.multiSelection : null;
+    const dropped = dropRemovedShapesFromSelection(ms, placedShape);
     if (!ms) return;
     if (typeof ms.updateControls !== 'function') return;
-    if (!ms.selectedShapes || ms.selectedShapes.size === 0) return;
+    if (!ms.selectedShapes || (ms.selectedShapes.size === 0 && !dropped)) return;
     try { ms.updateControls(); } catch (err) { console.warn('[UndoRedo] selection refresh failed:', err); }
 }
 
@@ -739,6 +884,7 @@ export function undo() {
     if (collabHistory('undo')) return;
     if (undoStack.length === 0) return;
     const action = undoStack.pop();
+    const placedShape = getPlacedCurrentShape();
     try {
     if (action.type === 'batch') {
         for (let index = action.actions.length - 1; index >= 0; index -= 1) {
@@ -761,6 +907,18 @@ export function undo() {
         applyLabelSnapshot(action.shape, action.oldState);
         redoStack.push(action);
         notifyCollaboration();
+        return;
+    }
+
+    if (action.type === 'layerOrder') {
+        applyLayerChange(action.shape, action.from, action.swappedWith);
+        redoStack.push(action);
+        return;
+    }
+
+    if (action.type === 'groupChange') {
+        for (const change of action.changes) change.shape.groupId = change.oldGroupId;
+        redoStack.push(action);
         return;
     }
 
@@ -952,9 +1110,6 @@ export function undo() {
                     arrow.restoreAttachmentState(arrowData.oldAttachments);
                 });
             }
-        } else if (action.shape.type === 'image') {
-            // Handle image deletion undo
-            action.shape.restore();
         } else {
             // Handle other shape deletion undo
             if (shapes.indexOf(action.shape) === -1) {
@@ -963,7 +1118,9 @@ export function undo() {
                     : shapes.length;
                 shapes.splice(index, 0, action.shape);
             }
-            if (svg) {
+            if (action.shape.type === 'image') {
+                action.shape.restore();
+            } else if (svg) {
                 svg.appendChild(action.shape.group);
             }
 
@@ -993,8 +1150,12 @@ export function undo() {
                     }
                 }
             }
+            // After the children are back in their frame, so none of them is
+            // mistaken for the next top-level layer.
+            restoreLayerPosition(action.shape, shapes);
         }
         restoreDeletedShapeFrame(action);
+        reattachArrowEnds(action);
         redoStack.push(action);
         return;
     }
@@ -1027,7 +1188,9 @@ export function undo() {
             }
         }
         
-        if (action.shape.type === 'text') {
+        if (isGroupShape(action.shape)) {
+            applyGroupState(action.shape, action.oldPos);
+        } else if (action.shape.type === 'text') {
             // Enhanced text transform undo
             const textElement = (action.shape.element || action.shape).querySelector('text');
             if (textElement && action.oldPos.fontSize !== undefined) {
@@ -1276,7 +1439,7 @@ export function undo() {
         return;
     }
     } finally {
-        refreshSelectionAfterAction();
+        refreshSelectionAfterAction(placedShape);
         notifyCollaboration();
     }
 }
@@ -1285,6 +1448,7 @@ export function redo() {
     if (collabHistory('redo')) return;
     if (redoStack.length === 0) return;
     const action = redoStack.pop();
+    const placedShape = getPlacedCurrentShape();
     try {
     if (action.type === 'batch') {
         for (const childAction of action.actions) {
@@ -1307,6 +1471,18 @@ export function redo() {
         applyLabelSnapshot(action.shape, action.newState);
         undoStack.push(action);
         notifyCollaboration();
+        return;
+    }
+
+    if (action.type === 'layerOrder') {
+        applyLayerChange(action.shape, action.to, action.swappedWith);
+        undoStack.push(action);
+        return;
+    }
+
+    if (action.type === 'groupChange') {
+        for (const change of action.changes) change.shape.groupId = change.newGroupId;
+        undoStack.push(action);
         return;
     }
 
@@ -1472,6 +1648,7 @@ export function redo() {
     
     if (action.type === 'delete') {
         detachDeletedShapeFrame(action);
+        detachArrowEnds(action);
         if (action.shape.type === 'text') {
             // Handle text deletion redo
             if ((action.shape.element || action.shape).parentNode) {
@@ -1567,7 +1744,9 @@ export function redo() {
             }
         }
         
-        if (action.shape.type === 'text') {
+        if (isGroupShape(action.shape)) {
+            applyGroupState(action.shape, action.newPos);
+        } else if (action.shape.type === 'text') {
             // Enhanced text transform redo
             const textElement = (action.shape.element || action.shape).querySelector('text');
             if (textElement && action.newPos.fontSize !== undefined) {
@@ -1791,7 +1970,7 @@ export function redo() {
         return;
     }
     } finally {
-        refreshSelectionAfterAction();
+        refreshSelectionAfterAction(placedShape);
         notifyCollaboration();
     }
 }
@@ -1835,6 +2014,8 @@ window.pushDeleteActionWithAttachments = pushDeleteActionWithAttachments;
 window.pushTransformAction = pushTransformAction;
 window.pushOptionsChangeAction = pushOptionsChangeAction;
 window.pushAppearanceChangeAction = pushAppearanceChangeAction;
+window.pushLayerOrderAction = pushLayerOrderAction;
+window.pushGroupChangeAction = pushGroupChangeAction;
 window.pushCreateActionWithAttachments = pushCreateActionWithAttachments;
 window.undo = undo;
 window.redo = redo;

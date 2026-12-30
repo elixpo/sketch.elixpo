@@ -329,8 +329,8 @@ export function layerActionForShortcut(e) {
 }
 
 /**
- * Apply a layer action to every selected shape, ordered so relative
- * stacking inside the selection is preserved.
+ * Apply a layer action to every selected shape as one undoable step, ordered
+ * so relative stacking inside the selection is preserved.
  */
 export function applyLayerAction(action, win) {
     const w = getWin(win);
@@ -341,8 +341,49 @@ export function applyLayerAction(action, win) {
     targets.sort((a, b) => order.indexOf(a) - order.indexOf(b));
     // Moving up: handle the top-most first so shapes don't leapfrog each other.
     if (action === 'bringForward' || action === 'sendToBack') targets.reverse();
+    const batch = typeof w.beginUndoBatch === 'function' ? w.beginUndoBatch() : null;
     for (const shape of targets) layer[action](shape);
+    if (batch !== null && typeof w.endUndoBatch === 'function') w.endUndoBatch(batch, 'layer-order');
     return targets.length;
+}
+
+// ── Group / ungroup ─────────────────────────────────────────────────
+
+function setGroupId(targets, groupId, w) {
+    const changes = targets.map((shape) => ({
+        shape,
+        oldGroupId: shape.groupId || null,
+        newGroupId: groupId,
+    }));
+    for (const shape of targets) shape.groupId = groupId;
+    if (typeof w.pushGroupChangeAction === 'function') w.pushGroupChangeAction(changes);
+    if (typeof w.multiSelection?.updateControls === 'function') w.multiSelection.updateControls();
+    return targets.length;
+}
+
+/**
+ * Put every shape of the multi-selection in one new group, so clicking one
+ * selects them all. Returns the number of shapes grouped (0 for fewer than 2).
+ */
+export function groupSelection(win) {
+    const w = getWin(win);
+    const targets = Array.from(w.multiSelection?.selectedShapes || []);
+    if (targets.length < 2) return 0;
+    const groupId = `g-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`;
+    return setGroupId(targets, groupId, w);
+}
+
+/**
+ * Dissolve every group the selection touches, including group-mates that are
+ * not selected. Returns the number of shapes ungrouped.
+ */
+export function ungroupSelection(win) {
+    const w = getWin(win);
+    const selected = w.multiSelection?.selectedShapes;
+    const targets = selected?.size > 0 ? Array.from(selected) : [w.currentShape].filter(Boolean);
+    const groupIds = new Set(targets.map((shape) => shape.groupId).filter(Boolean));
+    if (!groupIds.size || !Array.isArray(w.shapes)) return 0;
+    return setGroupId(w.shapes.filter((shape) => groupIds.has(shape.groupId)), null, w);
 }
 
 // ── Copy / paste styles ─────────────────────────────────────────────
@@ -860,6 +901,8 @@ export function initCanvasCommands() {
         alignSelection: (mode) => alignSelection(mode, window),
         distributeSelection: (axis) => distributeSelection(axis, window),
         applyLayerAction: (action) => applyLayerAction(action, window),
+        groupSelection: () => groupSelection(window),
+        ungroupSelection: () => ungroupSelection(window),
         copyStyles: () => copyStyles(window),
         pasteStyles: () => pasteStyles(window),
         hasCopiedStyles,

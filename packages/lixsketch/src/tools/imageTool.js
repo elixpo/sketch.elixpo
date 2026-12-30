@@ -1,6 +1,7 @@
 /* eslint-disable */
 // Image tool event handlers - extracted from imageTool.js
 import { pushCreateAction, pushDeleteAction, pushTransformAction, pushFrameAttachmentAction } from '../core/UndoRedo.js';
+import { isTypingTarget } from '../EngineShortcuts.js';
 import { updateAttachedArrows as updateArrowsForShape, cleanupAttachments } from './arrowTool.js';
 import { compressImage } from '../utils/imageCompressor.js';
 import { isAllowedImage, IMAGE_ACCEPT_ATTR } from '../utils/allowedImageTypes.js';
@@ -1338,8 +1339,9 @@ function deleteCurrentImage() {
             }
         }
 
+        let idx = -1;
         if (imageShape) {
-            const idx = shapes.indexOf(imageShape);
+            idx = shapes.indexOf(imageShape);
             if (idx !== -1) shapes.splice(idx, 1);
 
             // Remove the group (which contains the image)
@@ -1360,7 +1362,7 @@ function deleteCurrentImage() {
         
         // Push delete action for undo
         if (imageShape) {
-            pushDeleteAction(imageShape);
+            pushDeleteAction(imageShape, { shapeIndex: idx });
         }
         
         // Clean up selection
@@ -1370,6 +1372,7 @@ function deleteCurrentImage() {
 }
 
 document.addEventListener('keydown', (e) => {
+    if (isTypingTarget(e.target)) return;
     if (e.key === 'Delete' && selectedImage) {
         deleteCurrentImage();
     }

@@ -1,18 +1,26 @@
 "use client"
 
-import { useState, useRef, useEffect } from 'react'
+import { createContext, useContext, useState, useRef, useEffect } from 'react'
 import { createPortal } from 'react-dom'
 import useSketchStore from '../../store/useSketchStore'
+
+const ShapeSidebarVisibility = createContext(true)
 
 /**
  * A toolbar button that opens a popover panel above it on click.
  * Shows an icon (or custom preview) in the bar, popover shows full options.
  */
 export function ToolbarButton({ icon, preview, children, tooltip, label = tooltip }) {
+  const visible = useContext(ShapeSidebarVisibility)
   const [open, setOpen] = useState(false)
   const ref = useRef(null)
   const panelRef = useRef(null)
   const [panelPosition, setPanelPosition] = useState(null)
+
+  // Portaled popovers are outside the inert sidebar; close them when it hides.
+  useEffect(() => {
+    if (!visible) setOpen(false)
+  }, [visible])
 
   useEffect(() => {
     if (!open) return
@@ -61,7 +69,7 @@ export function ToolbarButton({ icon, preview, children, tooltip, label = toolti
         </svg>
       </button>
 
-      {open && panelPosition && createPortal(
+      {visible && open && panelPosition && createPortal(
         <div
           ref={panelRef}
           className="fixed -translate-x-1/2 -translate-y-full z-[10050] max-w-[calc(100vw-16px)]"
@@ -95,15 +103,20 @@ export default function ShapeSidebar({ visible, children }) {
 
   return (
     <div
+      aria-hidden={!show}
+      // Set the DOM property directly for React 18 package consumers.
+      ref={(node) => { if (node) node.inert = !show }}
       className={`absolute bottom-14 left-1/2 z-[999] max-w-[calc(100vw-24px)] -translate-x-1/2 overflow-x-auto rounded-xl border border-border-light bg-surface px-1.5 py-1.5 font-[lixFont] transition-all duration-200 ${
         show
           ? 'opacity-100 pointer-events-auto translate-y-0'
           : 'opacity-0 pointer-events-none translate-y-2'
       }`}
     >
-      <div className="flex min-w-max items-center gap-1">
-        {children}
-      </div>
+      <ShapeSidebarVisibility.Provider value={show}>
+        <div className="flex min-w-max items-center gap-1">
+          {children}
+        </div>
+      </ShapeSidebarVisibility.Provider>
     </div>
   )
 }
