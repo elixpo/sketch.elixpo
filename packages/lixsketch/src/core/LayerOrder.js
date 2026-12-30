@@ -52,6 +52,29 @@ function getAdjacentLayerIndex(shapes, idx, direction) {
     return -1;
 }
 
+function recordLayerChange(shape, from, to, swappedWith = null) {
+    if (from !== to) window.pushLayerOrderAction?.(shape, from, to, swappedWith);
+}
+
+/**
+ * Undo/redo a layer change: swap the shape back with the neighbour it traded
+ * places with, or else move it to `index`. Then match the DOM to `shapes`.
+ */
+export function applyLayerChange(shape, index, swappedWith = null) {
+    const shapes = window.shapes;
+    const idx = shapes ? shapes.indexOf(shape) : -1;
+    if (idx < 0) return;
+    const otherIdx = swappedWith ? shapes.indexOf(swappedWith) : -1;
+    if (otherIdx >= 0) {
+        [shapes[idx], shapes[otherIdx]] = [shapes[otherIdx], shapes[idx]];
+    } else {
+        shapes.splice(idx, 1);
+        shapes.splice(index, 0, shape);
+    }
+    const nextIdx = getAdjacentLayerIndex(shapes, shapes.indexOf(shape), 1);
+    moveLayerBefore(shape, nextIdx < 0 ? null : getLayerElement(shapes[nextIdx]));
+}
+
 /**
  * Move a shape one layer forward (closer to top).
  */
@@ -66,6 +89,7 @@ export function bringForward(shape) {
     const nextEl = getLayerEnd(shapes[nextIdx]);
     [shapes[idx], shapes[nextIdx]] = [shapes[nextIdx], shapes[idx]];
     if (nextEl) moveLayerBefore(shape, nextEl.nextSibling);
+    recordLayerChange(shape, idx, nextIdx, shapes[idx]);
 }
 
 /**
@@ -82,6 +106,7 @@ export function sendBackward(shape) {
     const prevEl = getLayerElement(shapes[prevIdx]);
     [shapes[idx], shapes[prevIdx]] = [shapes[prevIdx], shapes[idx]];
     if (prevEl) moveLayerBefore(shape, prevEl);
+    recordLayerChange(shape, idx, prevIdx, shapes[idx]);
 }
 
 /**
@@ -96,6 +121,7 @@ export function bringToFront(shape) {
     shapes.splice(idx, 1);
     shapes.push(shape);
     moveLayerBefore(shape, null);
+    recordLayerChange(shape, idx, shapes.length - 1);
 }
 
 /**
@@ -112,6 +138,16 @@ export function sendToBack(shape) {
 
     const el = getLayerElement(shape);
     if (el?.parentNode) moveLayerBefore(shape, el.parentNode.firstChild);
+    recordLayerChange(shape, idx, 0);
+}
+
+/**
+ * Put a re-added shape back at its place in `shapes`: below the next shape
+ * at the same nesting level, or on top when there is none.
+ */
+export function restoreLayerPosition(shape, shapes) {
+    const nextIdx = getAdjacentLayerIndex(shapes, shapes.indexOf(shape), 1);
+    if (nextIdx >= 0) moveLayerBefore(shape, getLayerElement(shapes[nextIdx]));
 }
 
 // Expose globally for React sidebar access

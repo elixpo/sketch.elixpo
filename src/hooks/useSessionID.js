@@ -4,6 +4,7 @@ import { useEffect } from 'react'
 import useUIStore from '@/store/useUIStore'
 import { generateWorkspaceName } from '@/utils/nameGenerator'
 import { createCanvasSessionId, rememberCanvasId } from '@/utils/canvasSession'
+import { removeSyncedScenes } from '@/utils/localSceneSync'
 
 /**
  * Manages session ID in the URL and auto-generates workspace names.
@@ -39,20 +40,8 @@ export default function useSessionID() {
       }
 
       if (isNewWorkspace && !preserveOtherLocalWorkspaces) {
-        // Clear ALL autosave data so the new workspace starts with a blank canvas
-        localStorage.removeItem('lixsketch-autosave')
-        localStorage.removeItem('lixsketch-autosave-meta')
-        // Also clear any session-scoped keys from previous sessions
-        try {
-          const keysToRemove = []
-          for (let i = 0; i < localStorage.length; i++) {
-            const key = localStorage.key(i)
-            if (key && (key.startsWith('lixsketch-autosave-') || key.startsWith('lixsketch-autosave-meta-'))) {
-              keysToRemove.push(key)
-            }
-          }
-          keysToRemove.forEach(k => localStorage.removeItem(k))
-        } catch {}
+        // Drop local copies of earlier canvases, except unsynced ones
+        removeSyncedScenes()
         localStorage.removeItem('lixsketch-workspace-name')
       }
 

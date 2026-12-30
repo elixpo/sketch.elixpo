@@ -230,6 +230,14 @@ html[data-site-theme="dark"] body:not(.canvas-mode) .lx-btn:not(.lx-btn-primary)
   cursor: pointer;
   transition: border-color .2s ease;
 }
+.lx-theme-toggle {
+  width: 42px;
+  height: 42px;
+  padding: 0;
+  justify-content: center;
+  color: var(--ink);
+}
+.lx-theme-toggle > i { display: block; line-height: 1; }
 .lx-ghost:hover { border-color: var(--ink); }
 /* Display is set here, not with Tailwind utilities: .lx-ghost is unlayered
  * and would override layered `hidden` / `md:hidden`. The toggle only exists

@@ -50,28 +50,13 @@ export default function MultiSelectActions() {
   }
 
   const handleGroup = () => {
-    const ms = window.multiSelection
-    const sel = ms?.selectedShapes
-    if (!sel || sel.size < 2) return
-    const newId = `g-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`
-    sel.forEach((s) => { s.groupId = newId })
-    if (typeof ms.updateControls === 'function') ms.updateControls()
-    showToast(`Grouped ${sel.size} shapes`, { tone: 'success' })
+    const grouped = window.__canvasCommands?.groupSelection()
+    if (grouped) showToast(`Grouped ${grouped} shapes`, { tone: 'success' })
   }
 
   const handleUngroup = () => {
-    const ms = window.multiSelection
-    const sel = ms?.selectedShapes
-    if (!sel || sel.size === 0) return
-    const groupIds = new Set()
-    sel.forEach((s) => { if (s.groupId) groupIds.add(s.groupId) })
-    if (groupIds.size === 0 || !Array.isArray(window.shapes)) return
-    let cleared = 0
-    for (const s of window.shapes) {
-      if (s.groupId && groupIds.has(s.groupId)) { s.groupId = null; cleared++ }
-    }
-    if (typeof ms.updateControls === 'function') ms.updateControls()
-    showToast(`Ungrouped ${cleared} shapes`, { tone: 'success' })
+    const ungrouped = window.__canvasCommands?.ungroupSelection()
+    if (ungrouped) showToast(`Ungrouped ${ungrouped} shapes`, { tone: 'success' })
   }
 
   const grouped = groupState === 'all'
