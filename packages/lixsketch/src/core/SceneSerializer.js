@@ -370,16 +370,16 @@ function deserializeShape(data) {
     switch (data.type) {
         case 'rectangle': {
             const shape = new Rectangle(data.x, data.y, data.width, data.height, data.options || {});
-            applyContainerLabel(shape, data);
             if (data.rotation) shape.rotation = data.rotation;
+            applyContainerLabel(shape, data);
             if (data.shapeID) shape.shapeID = data.shapeID;
             return shape;
         }
 
         case 'circle': {
             const shape = new Circle(data.x, data.y, data.rx, data.ry, data.options || {});
-            applyContainerLabel(shape, data);
             if (data.rotation) shape.rotation = data.rotation;
+            applyContainerLabel(shape, data);
             if (data.shapeID) shape.shapeID = data.shapeID;
             return shape;
         }
@@ -387,7 +387,10 @@ function deserializeShape(data) {
         case 'line': {
             const shape = new Line(data.startPoint, data.endPoint, { ...(data.options || {}), ...readLineArrowheads(data) });
             if (data.controlPoint) shape.controlPoint = data.controlPoint;
-            if (data.isCurved) shape.isCurved = data.isCurved;
+            if (data.isCurved) {
+                shape.isCurved = data.isCurved;
+                shape.draw();
+            }
             if (data.shapeID) shape.shapeID = data.shapeID;
             return shape;
         }
@@ -409,7 +412,10 @@ function deserializeShape(data) {
 
         case 'freehandStroke': {
             const shape = new FreehandStroke(data.points, data.options || {});
-            if (data.rotation) shape.rotation = data.rotation;
+            if (data.rotation) {
+                shape.rotation = data.rotation;
+                shape.draw();
+            }
             if (data.shapeID) shape.shapeID = data.shapeID;
             return shape;
         }
