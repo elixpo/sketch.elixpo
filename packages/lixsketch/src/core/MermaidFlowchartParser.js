@@ -369,14 +369,14 @@ export function parseFlowchart(src) {
 
     function parseStatement(stmt, lineNo) {
         let m;
-        if (/^(click|href|call|accTitle|accDescr|callback)\b/i.test(stmt) || /^accDescr\s*\{/.test(stmt)) return;
+        if (/^(click|href|call|accTitle|accDescr|callback)\b/.test(stmt) || /^accDescr\s*\{/.test(stmt)) return;
         if ((m = stmt.match(/^direction\s+(TB|TD|BT|LR|RL)$/i))) {
             const sg = currentSg();
             const d = m[1].toUpperCase() === 'TD' ? 'TB' : m[1].toUpperCase();
             if (sg) sg.direction = d; else direction = d;
             return;
         }
-        if ((m = stmt.match(/^subgraph\b\s*(.*)$/i))) {
+        if ((m = stmt.match(/^subgraph\b\s*(.*)$/))) {
             const rest = m[1].trim();
             let id;
             let label;
@@ -393,25 +393,25 @@ export function parseFlowchart(src) {
             stack.push(sg);
             return;
         }
-        if (/^end$/i.test(stmt)) {
+        if (/^end$/.test(stmt)) {
             if (!stack.length) throw new StatementError("Unexpected 'end' (no open subgraph)");
             stack.pop();
             return;
         }
-        if ((m = stmt.match(/^classDef\s+([\w,\s-]+?)\s+(.+)$/i))) {
+        if ((m = stmt.match(/^classDef\s+([\w,\s-]+?)\s+(.+)$/))) {
             const props = parseStyleList(m[2]);
             m[1].split(',').map(s => s.trim()).filter(Boolean).forEach(name => classDefs.set(name, props));
             return;
         }
-        if ((m = stmt.match(/^class\s+(.+?)\s+([\w-]+)$/i))) {
+        if ((m = stmt.match(/^class\s+(.+?)\s+([\w-]+)$/))) {
             classAssign.push({ ids: m[1].split(',').map(s => s.trim()).filter(Boolean), className: m[2] });
             return;
         }
-        if ((m = stmt.match(/^style\s+([^\s]+)\s+(.+)$/i))) {
+        if ((m = stmt.match(/^style\s+([^\s]+)\s+(.+)$/))) {
             styles.push({ ids: m[1].split(',').map(s => s.trim()), props: parseStyleList(m[2]) });
             return;
         }
-        if ((m = stmt.match(/^linkStyle\s+([\d,\s]+|default)\s+(.+)$/i))) {
+        if ((m = stmt.match(/^linkStyle\s+([\d,\s]+|default)\s+(.+)$/))) {
             const which = m[1].trim() === 'default' ? 'default' : m[1].split(',').map(s => parseInt(s.trim(), 10)).filter(n => Number.isInteger(n));
             linkStyles.push({ which, props: parseStyleList(m[2]) });
             return;

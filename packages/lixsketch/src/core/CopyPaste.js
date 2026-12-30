@@ -11,6 +11,7 @@ import { Arrow } from '../shapes/Arrow.js';
 import { FreehandStroke } from '../shapes/FreehandStroke.js';
 import { Frame } from '../shapes/Frame.js';
 import { TextShape } from '../shapes/TextShape.js';
+import { writeGroupPlacement } from '../shapes/groupPlacement.js';
 import { CodeShape } from '../shapes/CodeShape.js';
 import { ImageShape } from '../shapes/ImageShape.js';
 import { isAllowedImage, isAllowedImageDataUrl } from '../utils/allowedImageTypes.js';
@@ -434,21 +435,10 @@ function createShapeGeometryFromData(data, offsetX, offsetY) {
             // Update position
             const newX = data.x + offsetX;
             const newY = data.y + offsetY;
-            const rotation = data.rotation || 0;
-            if (textChild && rotation) {
-                try {
-                    const bbox = { x: 0, y: 0, width: 100, height: 30 }; // approximate until appended
-                    clonedGroup.setAttribute('transform', `translate(${newX}, ${newY}) rotate(${rotation}, ${bbox.width / 2}, ${bbox.height / 2})`);
-                } catch (e) {
-                    clonedGroup.setAttribute('transform', `translate(${newX}, ${newY})`);
-                }
-            } else {
-                clonedGroup.setAttribute('transform', `translate(${newX}, ${newY})`);
-            }
-            clonedGroup.setAttribute('data-x', newX);
-            clonedGroup.setAttribute('data-y', newY);
 
+            // Appended first: the rotation pivot needs the rendered bounds.
             svgEl.appendChild(clonedGroup);
+            writeGroupPlacement(clonedGroup, { x: newX, y: newY, rotation: data.rotation || 0 });
 
             const textShape = new TextShape(clonedGroup);
             return textShape;
@@ -465,16 +455,9 @@ function createShapeGeometryFromData(data, offsetX, offsetY) {
 
             const newX = data.x + offsetX;
             const newY = data.y + offsetY;
-            const rotation = data.rotation || 0;
-            if (rotation) {
-                clonedGroup.setAttribute('transform', `translate(${newX}, ${newY}) rotate(${rotation}, 0, 0)`);
-            } else {
-                clonedGroup.setAttribute('transform', `translate(${newX}, ${newY})`);
-            }
-            clonedGroup.setAttribute('data-x', newX);
-            clonedGroup.setAttribute('data-y', newY);
 
             svgEl.appendChild(clonedGroup);
+            writeGroupPlacement(clonedGroup, { x: newX, y: newY, rotation: data.rotation || 0 });
 
             const codeShape = new CodeShape(clonedGroup);
             return codeShape;
@@ -605,6 +588,42 @@ function copySelected() {
     if (!data) return false;
     clipboard = data;
     pasteCount = 0;
+    return true;
+}
+
+/** Shapes a cut removes: a frame is copied with its contents, so they go too. */
+function getCutTargets(roots) {
+    const targets = new Set();
+    const add = (shape) => {
+        if (!shape || targets.has(shape)) return;
+        targets.add(shape);
+        // Deleting a diagram frame already removes what is inside it.
+        if (shape.shapeName === 'frame' && !shape._diagramType) (shape.containedShapes || []).forEach(add);
+    };
+    roots.forEach(add);
+    return [...targets];
+}
+
+/**
+ * Copy the selection, then delete it. Nothing is deleted unless all of it
+ * reached the clipboard. Returns whether the selection was copied.
+ */
+function cutSelected() {
+    const roots = getCopyRoots(getSelectedShapesForCopy());
+    const data = collectSelectionData();
+    if (!data || data.shapes.length !== roots.length) return false;
+    clipboard = data;
+    pasteCount = 0;
+
+    const targets = getCutTargets(roots);
+    const remove = () => {
+        window.multiSelection.clearSelection();
+        targets.forEach(shape => window.multiSelection.selectedShapes.add(shape));
+        // No "reset canvas" prompt when cutting everything: it can be pasted back.
+        window.deleteSelectedShapes({ confirmReset: false });
+    };
+    // Shapes linked to a document block ask for confirmation first.
+    if (!window.__requestLinkedShapeDeletion?.(targets, remove)) remove();
     return true;
 }
 
@@ -869,8 +888,9 @@ function initCopyPaste() {
 
     // Expose for context menu
     window.copySelected = copySelected;
+    window.cutSelected = cutSelected;
     window.pasteClipboard = pasteClipboard;
     window.duplicateSelected = duplicateSelected;
 }
 
-export { initCopyPaste, copySelected, pasteClipboard, duplicateSelected, collectSelectionData, placeShapeData };
+export { initCopyPaste, copySelected, cutSelected, pasteClipboard, duplicateSelected, collectSelectionData, placeShapeData };

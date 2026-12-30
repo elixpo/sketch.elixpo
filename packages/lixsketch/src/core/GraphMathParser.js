@@ -86,7 +86,7 @@ function parse(tokens) {
     function peek() { return tokens[pos]; }
     function consume(expected) {
         const t = tokens[pos];
-        if (expected && (!t || t.value !== expected)) return null;
+        if (expected && t?.value !== expected) throw new SyntaxError(`Expected ${expected}`);
         pos++;
         return t;
     }
@@ -147,7 +147,7 @@ function parse(tokens) {
     // Primary: number | variable | function(expr) | (expr)
     function parsePrimary() {
         const t = peek();
-        if (!t) return () => NaN;
+        if (!t) throw new SyntaxError('Expected an operand');
 
         // Number
         if (t.type === 'num') {
@@ -191,12 +191,11 @@ function parse(tokens) {
             return (x) => x;
         }
 
-        // Fallback
-        consume();
-        return () => NaN;
+        throw new SyntaxError(`Unexpected token ${t.value}`);
     }
 
     const fn = parseExpr();
+    if (peek()) throw new SyntaxError(`Unexpected token ${peek().value}`);
     return fn;
 }
 

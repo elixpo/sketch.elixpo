@@ -32,6 +32,15 @@ describe('GraphMathParser', () => {
     expect(fn(1)).toBeNaN()
   })
 
+  it.each(['x +', '()', '2(x + 1', 'sin(x, 2)', 'x) + 1'])('rejects malformed expressions: %s', (input) => {
+    expect(parseExpression(input)).toBeNull()
+    expect(isValidExpression(input)).toBe(false)
+  })
+
+  it('accepts valid expressions outside their domain at both validation points', () => {
+    expect(parseExpression('sqrt(x - 2)')(6)).toBe(2)
+  })
+
   it.each([null, undefined, 42, '', '   ', '😀'])('rejects empty or unsupported input: %s', (input) => {
     expect(parseExpression(input)).toBeNull()
     expect(isValidExpression(input)).toBe(false)
@@ -72,5 +81,31 @@ describe('GraphMathParser', () => {
     expect(parseExpression('COS(0)')(0)).toBeCloseTo(1)
     expect(parseExpression('SQRT(x)')(9)).toBe(3)
     expect(parseExpression('2Sin(x)')(Math.PI / 2)).toBeCloseTo(2)
+  })
+
+  it.each([
+    [-3, -4],
+    [0, 2],
+    [1, 4],
+    [2.5, 7],
+  ])('evaluates 2(x + 1) as implicit multiplication at x=%s', (x, expected) => {
+    expect(parseExpression('2(x + 1)')(x)).toBeCloseTo(expected)
+  })
+
+  it.each([
+    [-3, 8],
+    [0, -1],
+    [1, 0],
+    [2.5, 5.25],
+  ])('evaluates (x + 1)(x - 1) as implicit multiplication at x=%s', (x, expected) => {
+    expect(parseExpression('(x + 1)(x - 1)')(x)).toBeCloseTo(expected)
+  })
+
+  it.each([
+    [0, 0],
+    [Math.PI / 2, 1],
+    [Math.PI, 0],
+  ])('evaluates sin(x) as a function call, not multiplication, at x=%s', (x, expected) => {
+    expect(parseExpression('sin(x)')(x)).toBeCloseTo(expected)
   })
 })

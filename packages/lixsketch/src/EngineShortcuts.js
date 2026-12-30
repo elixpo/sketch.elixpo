@@ -100,13 +100,31 @@ const NON_TEXT_INPUT_TYPES = new Set([
 export function isTypingTarget(target) {
     if (!target) return false;
     const tag = (target.tagName || '').toLowerCase();
-    if (tag === 'textarea') return true;
+    if (tag === 'textarea' || tag === 'select') return true;
     if (tag === 'input') {
         // Only text-entry inputs own native undo. Sliders, checkboxes and
         // colour pickers must leave canvas shortcuts available.
         return !NON_TEXT_INPUT_TYPES.has((target.type || 'text').toLowerCase());
     }
     if (target.isContentEditable) return true;
+    return false;
+}
+
+let modalOpenChecker = null;
+
+/**
+ * Internal bridge used by the React layer so engine shortcuts defer to
+ * active React UI modals without pulling React or Zustand into core code.
+ */
+export function registerModalOpenChecker(fn) {
+    modalOpenChecker = typeof fn === 'function' ? fn : null;
+}
+
+export function isBlockingModalOpen() {
+    if (typeof modalOpenChecker === 'function' && modalOpenChecker()) return true;
+    if (typeof document !== 'undefined' && document.querySelector('[role="dialog"][aria-modal="true"], [role="alertdialog"][aria-modal="true"]')) {
+        return true;
+    }
     return false;
 }
 
@@ -181,6 +199,7 @@ export function installEngineShortcuts(engine, options = {}) {
 
         if (isTypingTarget(e.target)) return;
         if (document.querySelector('.text-edit-overlay:not(.hidden)')) return;
+        if (isBlockingModalOpen()) return;
         if (skipWhen && skipWhen(e)) return;
 
         if (isMod) {
@@ -195,39 +214,18 @@ export function installEngineShortcuts(engine, options = {}) {
             }
             if (key === 'g' && !e.shiftKey) {
                 e.preventDefault();
-                try {
-                    const ms = window.multiSelection;
-                    const sel = ms?.selectedShapes;
-                    const targets = sel && sel.size > 1
-                        ? Array.from(sel)
-                        : (window.currentShape ? [window.currentShape] : []);
-                    if (targets.length > 1) {
-                        const newId = `g-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`;
-                        for (const s of targets) s.groupId = newId;
-                        if (typeof ms?.updateControls === 'function') ms.updateControls();
-                        onToast(`Grouped ${targets.length} shapes`, { tone: 'success' });
-                    }
-                } catch (err) { console.warn('[EngineShortcuts] group failed:', err); }
+                const grouped = window.__canvasCommands?.groupSelection();
+                if (grouped) onToast(`Grouped ${grouped} shapes`, { tone: 'success' });
                 return;
             }
             if (key === 'g' && e.shiftKey) {
                 e.preventDefault();
-                try {
-                    const ms = window.multiSelection;
-                    const sel = ms?.selectedShapes;
-                    const targets = sel && sel.size > 0
-                        ? Array.from(sel)
-                        : (window.currentShape ? [window.currentShape] : []);
-                    const groupIds = new Set(targets.map((s) => s.groupId).filter(Boolean));
-                    if (groupIds.size > 0 && Array.isArray(window.shapes)) {
-                        let cleared = 0;
-                        for (const s of window.shapes) {
-                            if (s.groupId && groupIds.has(s.groupId)) { s.groupId = null; cleared++; }
-                        }
-                        if (typeof ms?.updateControls === 'function') ms.updateControls();
-                        onToast(`Ungrouped ${cleared} shapes`, { tone: 'success' });
-                    }
-                } catch (err) { console.warn('[EngineShortcuts] ungroup failed:', err); }
+                const ungrouped = window.__canvasCommands?.ungroupSelection();
+                if (ungrouped) onToast(`Ungrouped ${ungrouped} shapes`, { tone: 'success' });
+                return;
+            }
+            if (key === 'x' && !e.shiftKey && !e.altKey) {
+                if (window.cutSelected?.()) e.preventDefault();
                 return;
             }
             // Ctrl+D = duplicate with a small offset (also blocks the bookmark dialog).
@@ -312,8 +310,9 @@ export function installEngineShortcuts(engine, options = {}) {
                     }
                 }
 
+                let idx = -1;
                 if (shapes) {
-                    const idx = shapes.indexOf(shape);
+                    idx = shapes.indexOf(shape);
                     if (idx !== -1) shapes.splice(idx, 1);
                 }
                 if (typeof window.cleanupAttachments === 'function') {
@@ -334,8 +333,8 @@ export function installEngineShortcuts(engine, options = {}) {
                 }
 
                 if (typeof window.pushDeleteAction === 'function') {
-                    if (childSnapshot) window.pushDeleteAction(shape, { childSnapshot });
-                    else window.pushDeleteAction(shape);
+                    if (childSnapshot) window.pushDeleteAction(shape, { childSnapshot, shapeIndex: idx });
+                    else window.pushDeleteAction(shape, { shapeIndex: idx });
                 }
                 window.currentShape = null;
                 if (typeof window.disableAllSideBars === 'function') {
@@ -370,6 +369,7 @@ export function installEngineShortcuts(engine, options = {}) {
     function handleSpaceDown(e) {
         if (e.code !== 'Space' || spaceHeld) return;
         if (isTypingTarget(e.target)) return;
+        if (isBlockingModalOpen()) return;
         if (skipWhen && skipWhen(e)) return;
         e.preventDefault();
         spaceHeld = true;

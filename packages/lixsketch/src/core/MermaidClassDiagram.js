@@ -104,7 +104,7 @@ export function parseClassDiagram(src) {
             continue;
         }
         if ((m = line.match(/^direction\s+(TB|TD|BT|LR|RL)$/i))) { direction = m[1].toUpperCase() === 'TD' ? 'TB' : m[1].toUpperCase(); continue; }
-        if (/^(click|link|callback|accTitle|accDescr)\b/i.test(line)) continue;
+        if (/^(click|link|callback|accTitle|accDescr)\b/.test(line)) continue;
         if ((m = line.match(/^namespace\s+([\p{L}\p{N}_.-]+)\s*\{$/u))) {
             currentNs = { id: m[1], label: m[1], classes: [] };
             namespaces.push(currentNs);

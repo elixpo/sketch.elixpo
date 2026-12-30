@@ -177,9 +177,9 @@ open source with security and transparency.
 
 ## Warm-up (no keys)
 
-<!-- Commands match .github/workflows/quality-gate.yml, which reads ci.test_cmd and ci.build_cmd from .elixpo/project.yml and uses Node 20. -->
+<!-- Commands match .github/workflows/quality-gate.yml, which reads ci.test_cmd and ci.build_cmd from .elixpo/project.yml and uses Node 22. -->
 
-You need Node.js 20 (see [`.nvmrc`](.nvmrc)) on Linux, macOS, or Windows via
+You need Node.js 22 (see [`.nvmrc`](.nvmrc)) on Linux, macOS, or Windows via
 WSL. No Elixpo keys, accounts or `.env.local` are needed.
 
 ```bash

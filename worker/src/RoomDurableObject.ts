@@ -192,11 +192,35 @@ export class RoomDurableObject {
 
     // Get or initialize room
     const roomId = url.pathname.split('/room/')[1];
-    const roomCreated = await this.ensureRoomState(roomId, userId, authSession?.userId || null, clientIp, workspaceName);
 
-    // Check room status
+    // 1 room per user (guest or authenticated). Checked before any state is
+    // written, so a refused room can still be started later.
+    const isGuest = !authToken;
+    const limitKey = isGuest ? `ip-rooms:${clientIp}` : `user-rooms:${userId}`;
+    const existingState = this.roomState || await this.state.storage.get<RoomState>('roomState');
+    if (!existingState?.ownerId) {
+      const existingRoom = await this.env.KV.get(limitKey);
+      if (existingRoom && existingRoom !== roomId) {
+        return rejectSocket('ROOM_LIMIT_REACHED');
+      }
+    }
+
+    let roomCreated = await this.ensureRoomState(roomId, userId, authSession?.userId || null, clientIp, workspaceName);
+
+    // A workspace always maps to the same room, so its owner must be able to
+    // start a new session after the previous one expired. Nobody else can.
     if (this.roomState!.status !== 'active') {
-      return rejectSocket('ROOM_EXPIRED');
+      const isOwner = (!!authSession && authSession.userId === this.roomState!.ownerId)
+        || (!!suppliedAdminToken && suppliedAdminToken === this.roomState!.adminToken);
+      if (!isOwner) return rejectSocket('ROOM_EXPIRED');
+      // Checked before the reset, which would invalidate the caller's token.
+      const existingRoom = await this.env.KV.get(limitKey);
+      if (existingRoom && existingRoom !== roomId) return rejectSocket('ROOM_LIMIT_REACHED');
+      // Another tab of the owner may have restarted it during the await.
+      if (this.roomState!.status !== 'active') {
+        await this.restartRoom(roomId, authSession?.userId || null, clientIp, workspaceName);
+      }
+      roomCreated = true;
     }
 
     // The room owner's plan controls total room occupancy (owner included).
@@ -225,24 +249,8 @@ export class RoomDurableObject {
       return rejectSocket('ROOM_FULL', maxUsers);
     }
 
-    // 1 room per user (guest or authenticated)
-    const isGuest = !authToken;
     if (roomCreated) {
-      // First connection = room creation. Check if this user already has a room
-      const limitKey = isGuest ? `ip-rooms:${clientIp}` : `user-rooms:${userId}`;
-      const existingRoom = await this.env.KV.get(limitKey);
-      if (existingRoom && existingRoom !== roomId) {
-        // The room record is initialized before its ownership quota can be
-        // checked. Expire a rejected record so a retry cannot bypass the
-        // one-live-room rule through the already-created Durable Object.
-        this.roomState!.status = 'expired';
-        await this.persistRoomState();
-        try {
-          await this.env.DB.prepare(`UPDATE rooms SET status = 'expired' WHERE id = ?`).bind(roomId).run();
-        } catch {}
-        return rejectSocket('ROOM_LIMIT_REACHED');
-      }
-      // Reserve this slot
+      // First connection = room creation. Reserve this user's slot
       const ttlSeconds = parseInt(this.env.ROOM_TTL_HOURS || '3') * 3600;
       await this.env.KV.put(limitKey, roomId, { expirationTtl: ttlSeconds });
     }
@@ -673,6 +681,32 @@ export class RoomDurableObject {
     return true;
   }
 
+  /** Begin a new session on an expired room: fresh expiry, tokens and op log. */
+  private async restartRoom(roomId: string, authenticatedUserId: string | null, ownerIp: string, workspaceName: string): Promise<void> {
+    const previous = this.roomState!;
+    const ownerId = authenticatedUserId || previous.ownerId!;
+    // An owner proven only by the admin token keeps the plan of the account.
+    const planOwnerId = authenticatedUserId || (previous.tier === 'guest' ? null : previous.ownerId);
+
+    const stale = this.logIndex.flatMap((entry) => (
+      Array.from({ length: entry.parts }, (_, i) => logKey(entry.seq, i))
+    ));
+    // Clients count their ops from 1 again; old counters would make the room
+    // drop the new ops as duplicates.
+    stale.push(...(await this.state.storage.list({ prefix: 'cseq:' })).keys());
+    this.clientSeqs.clear();
+    this.logIndex = [];
+    // serverSeq keeps counting so a leftover client can't mistake new ops for old.
+    this.logFloor = this.serverSeq;
+    this.lastActivityAt = Date.now();
+    await this.state.storage.put({ logIndex: this.logIndex, logFloor: this.logFloor });
+    for (let i = 0; i < stale.length; i += 128) {
+      await this.state.storage.delete(stale.slice(i, i + 128));
+    }
+
+    await this.initRoom(roomId, ownerId, planOwnerId, ownerIp, workspaceName);
+  }
+
   private async initRoom(roomId: string, ownerId: string, authenticatedOwnerId: string | null, ownerIp: string, workspaceName: string = 'Untitled'): Promise<void> {
     const ttlHours = parseInt(this.env.ROOM_TTL_HOURS || '3');
     const now = new Date();
@@ -700,11 +734,14 @@ export class RoomDurableObject {
     // Persist to D1
     try {
       await this.env.DB.prepare(
-        `INSERT OR IGNORE INTO rooms (id, owner_user_id, owner_ip, workspace_name, created_at, expires_at, max_users, status)
-         VALUES (?, ?, ?, ?, ?, ?, ?, 'active')`
+        `INSERT INTO rooms (id, owner_user_id, owner_ip, workspace_name, created_at, expires_at, max_users, status)
+         VALUES (?, ?, ?, ?, ?, ?, ?, 'active')
+         ON CONFLICT(id) DO UPDATE SET owner_user_id = excluded.owner_user_id, owner_ip = excluded.owner_ip,
+         workspace_name = excluded.workspace_name, created_at = excluded.created_at,
+         expires_at = excluded.expires_at, max_users = excluded.max_users, status = 'active', closed_at = NULL`
       ).bind(roomId, ownerId, ownerIp, workspaceName, now.toISOString(), expiresAt.toISOString(), maxUsers).run();
     } catch {
-      // Room may already exist from a previous session
+      // The room works without its D1 record.
     }
 
     // Persist to KV

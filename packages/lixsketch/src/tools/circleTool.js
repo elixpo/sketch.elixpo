@@ -2,6 +2,7 @@
 import { getThemeForeground as getThemeStroke } from '../utils/themeColors.js';
 // Circle tool event handlers - extracted from drawCircle.js
 import { pushCreateAction, pushDeleteAction, pushOptionsChangeAction, pushTransformAction, pushFrameAttachmentAction } from '../core/UndoRedo.js';
+import { isTypingTarget } from '../EngineShortcuts.js';
 import { cleanupAttachments } from './arrowTool.js';
 import { calculateSnap, clearSnapGuides } from '../core/SnapGuides.js';
 import { constrainToSquare } from '../core/DrawConstraints.js';
@@ -60,13 +61,14 @@ function deleteCurrentShape() {
         if (currentShape.group.parentNode) {
             currentShape.group.parentNode.removeChild(currentShape.group);
         }
-        pushDeleteAction(currentShape);
+        pushDeleteAction(currentShape, { shapeIndex: idx });
         currentShape = null;
         disableAllSideBars();
     }
 }
 
 document.addEventListener('keydown', (e) => {
+    if (isTypingTarget(e.target)) return;
     if (e.key === 'Delete' && currentShape && currentShape.shapeName === 'circle') {
         deleteCurrentShape();
     }
