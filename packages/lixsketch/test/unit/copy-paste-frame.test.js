@@ -72,6 +72,17 @@ describe('frame clipboard trees', () => {
     expect(getCopyRoots([source, child])).toEqual([source])
     expect(getCopyRoots([child])).toEqual([child])
   })
+
+  it('preserves groupId when serializing shapes and frame children', () => {
+    const first = { ...rectangle('first', 40, 60), groupId: 'original-group' }
+    const second = { ...rectangle('second', 180, 140), groupId: 'original-group' }
+    const source = frame('frame', [first, second])
+
+    const data = serializeShape(source)
+
+    expect(data.children[0].groupId).toBe('original-group')
+    expect(data.children[1].groupId).toBe('original-group')
+  })
 })
 
 describe('clipboard appearance', () => {

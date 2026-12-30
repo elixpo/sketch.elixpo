@@ -20,7 +20,7 @@ import { IconShape } from '../shapes/IconShape.js';
 import { applyContainerLabel, serializeContainerLabel } from './ShapeLabelState.js';
 import { applySerializedAppearance, serializeAppearance } from './ShapeAppearance.js';
 import { readArrowheads, readLineArrowheads, serializeLineArrowheads } from './ArrowHeads.js';
-import { setArrowBinding } from './SceneSerializer.js';
+import { setArrowBinding, shapeOptions } from './SceneSerializer.js';
 
 // Clipboard storage
 let clipboard = null; // { shapes: [...clonedData], centerX, centerY }
@@ -100,7 +100,7 @@ export function serializeShape(shape, visited = new Set(), context = null) {
     const copyId = copyContext.idByShape.get(shape);
     if (copyId) data.copyId = copyId;
     // Opacity / edges ride along with every shape (defaults omitted).
-    return { ...data, ...serializeAppearance(shape) };
+    return { ...data, groupId: shape.groupId || null, ...serializeAppearance(shape) };
 }
 
 function serializeShapeGeometry(shape, visited, context) {
@@ -149,7 +149,7 @@ function serializeShapeGeometry(shape, visited, context) {
                 endPoint: { x: shape.endPoint.x, y: shape.endPoint.y },
                 controlPoint1: shape.controlPoint1 ? { x: shape.controlPoint1.x, y: shape.controlPoint1.y } : null,
                 controlPoint2: shape.controlPoint2 ? { x: shape.controlPoint2.x, y: shape.controlPoint2.y } : null,
-                options: cloneOptions(shape.options),
+                options: shapeOptions(shape),
                 arrowOutlineStyle: shape.arrowOutlineStyle,
                 startArrowhead: shape.startArrowhead || 'none',
                 endArrowhead: shape.endArrowhead || 'arrow',
@@ -681,12 +681,23 @@ function placeShapeData(shapeDataList, groupOffsetX, groupOffsetY, undoLabel) {
 
     const pastedShapes = [];
     const createdByCopyId = new Map();
+    const groupIdMap = new Map();
     const pendingBindings = [];
     const undoBatch = beginUndoBatch();
 
     const pasteShapeTree = (data, parentFrame = null) => {
         const newShape = createShapeFromData(data, groupOffsetX, groupOffsetY);
         if (!newShape) return null;
+        if (data.groupId) {
+            let newGroupId = groupIdMap.get(data.groupId);
+
+            if (!newGroupId) {
+                newGroupId = `g-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`;
+                groupIdMap.set(data.groupId, newGroupId);
+            }
+
+            newShape.groupId = newGroupId;
+        }
         if (data.copyId) createdByCopyId.set(data.copyId, newShape);
         if (data.type === 'arrow' && (data.startBinding || data.endBinding)) {
             pendingBindings.push({

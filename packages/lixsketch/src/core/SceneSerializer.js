@@ -167,7 +167,7 @@ const INSTANCE_OPTION_KEYS = {
 // (ShapeLabelState.js), which also keeps theme-default label colors unfrozen.
 const CONTAINER_LABEL_KEYS = new Set(['label', 'labelColor', 'labelFontSize']);
 
-function shapeOptions(shape) {
+export function shapeOptions(shape) {
     const options = cloneOptions(shape.options);
     const isContainer = shape.shapeName === 'rectangle' || shape.shapeName === 'circle';
     for (const key in INSTANCE_OPTION_KEYS) {

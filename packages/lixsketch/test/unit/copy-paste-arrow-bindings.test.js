@@ -123,6 +123,60 @@ describe('CopyPaste arrow binding preservation', () => {
     expect(arrow.startPoint).toEqual({ x: 180, y: 125 })
   })
 
+  it('preserves group membership with a new groupId when duplicating', () => {
+    const rectA = new MockRect(100, 100, 80, 40, {})
+    const rectB = new MockRect(300, 100, 80, 40, {})
+
+    rectA.groupId = 'original-group'
+    rectB.groupId = 'original-group'
+
+    globalThis.shapes.push(rectA, rectB)
+
+    globalThis.window.multiSelection.addShape(rectA)
+    globalThis.window.multiSelection.addShape(rectB)
+
+    const created = copyPaste.duplicateSelected({ offsetX: 10, offsetY: 10 })
+    const [dupA, dupB] = created
+
+    expect(dupA.groupId).toBe(dupB.groupId)
+    expect(dupA.groupId).not.toBe('original-group')
+    expect(rectA.groupId).toBe('original-group')
+    expect(rectB.groupId).toBe('original-group')
+  })
+
+  it('preserves group membership with independent IDs across multiple pastes', () => {
+    const rectA = new MockRect(100, 100, 80, 40, {})
+    const rectB = new MockRect(300, 100, 80, 40, {})
+
+    rectA.groupId = 'original-group'
+    rectB.groupId = 'original-group'
+
+    globalThis.shapes.push(rectA, rectB)
+
+    globalThis.window.multiSelection.addShape(rectA)
+    globalThis.window.multiSelection.addShape(rectB)
+
+    expect(copyPaste.copySelected()).toBe(true)
+
+    expect(copyPaste.pasteClipboard()).toBe(true)
+    const firstPaste = [...globalThis.window.multiSelection.selectedShapes]
+
+    expect(copyPaste.pasteClipboard()).toBe(true)
+    const secondPaste = [...globalThis.window.multiSelection.selectedShapes]
+
+    const [firstA, firstB] = firstPaste
+    const [secondA, secondB] = secondPaste
+
+    expect(firstA.groupId).toBe(firstB.groupId)
+    expect(secondA.groupId).toBe(secondB.groupId)
+    expect(firstA.groupId).not.toBe('original-group')
+    expect(secondA.groupId).not.toBe('original-group')
+    expect(firstA.groupId).not.toBe(secondA.groupId)
+
+    expect(rectA.groupId).toBe('original-group')
+    expect(rectB.groupId).toBe('original-group')
+  })
+
   it('keeps pasted groups independently bound across multiple pasteClipboard calls', () => {
     const rectA = new MockRect(40, 50, 80, 40, {})
     const rectB = new MockRect(220, 50, 80, 40, {})
@@ -195,4 +249,50 @@ describe('CopyPaste arrow binding preservation', () => {
     expect(dupArrow.attachedToStart.shape).toBe(dupA)
     expect(dupArrow.attachedToEnd).toBeNull()
   })
+
+
+  it('preserves arrow labels when duplicating and pasting', () => {
+    const arrow = new MockArrow(
+      { x: 100, y: 100 },
+      { x: 300, y: 150 },
+      {
+        label: 'Approved',
+        labelColor: '#ff8800',
+        labelFontSize: 18,
+        labelBg: false,
+        labelOffsetY: 8,
+      }
+    )
+
+    globalThis.shapes.push(arrow)
+    globalThis.window.multiSelection.addShape(arrow)
+
+    const [duplicate] = copyPaste.duplicateSelected({ offsetX: 10, offsetY: 10 })
+
+    expect(duplicate.options).toMatchObject({
+      label: 'Approved',
+      labelColor: '#ff8800',
+      labelFontSize: 18,
+      labelBg: false,
+      labelOffsetY: 8,
+    })
+
+    globalThis.window.multiSelection.clearSelection()
+    arrow.isSelected = false
+    globalThis.window.multiSelection.addShape(arrow)
+
+    expect(copyPaste.copySelected()).toBe(true)
+    expect(copyPaste.pasteClipboard()).toBe(true)
+
+    const pasted = globalThis.shapes.at(-1)
+
+    expect(pasted.options).toMatchObject({
+      label: 'Approved',
+      labelColor: '#ff8800',
+      labelFontSize: 18,
+      labelBg: false,
+      labelOffsetY: 8,
+    })
+  })
+
 })
