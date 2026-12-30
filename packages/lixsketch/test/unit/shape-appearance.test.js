@@ -114,10 +114,14 @@ describe('rounded rectangle path', () => {
 
   it('renders with RoughJS path for round edges and rectangle otherwise', () => {
     const rc = { path: vi.fn(() => 'path'), rectangle: vi.fn(() => 'rect') }
-    expect(roughRectangle(rc, 100, 60, { fill: 'x' }, 'round')).toBe('path')
-    expect(rc.path).toHaveBeenCalledWith(roundedRectPath(100, 60, 15), { fill: 'x' })
-    expect(roughRectangle(rc, 100, 60, {}, 'sharp')).toBe('rect')
-    expect(rc.rectangle).toHaveBeenCalledWith(0, 0, 100, 60, {})
+    const roundOpts = { fill: 'x' }
+    const sharpOpts = {}
+    expect(roughRectangle(rc, 100, 60, roundOpts, 'round')).toBe('path')
+    expect(rc.path).toHaveBeenCalledWith(roundedRectPath(100, 60, 15), { fill: 'x', disableMultiStroke: true })
+    expect(roundOpts).not.toHaveProperty('disableMultiStroke')
+    expect(roughRectangle(rc, 100, 60, sharpOpts, 'sharp')).toBe('rect')
+    expect(rc.rectangle).toHaveBeenCalledWith(0, 0, 100, 60, { disableMultiStroke: true })
+    expect(sharpOpts).not.toHaveProperty('disableMultiStroke')
   })
 })
 

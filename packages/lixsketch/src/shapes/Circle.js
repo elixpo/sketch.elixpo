@@ -206,7 +206,11 @@ class Circle {
                 this.group.removeChild(this.element);
             }
 
-            const roughEllipse = rc.ellipse(0, 0, this.rx * 2, this.ry * 2, this.options);
+            // Single stroke pass: prevent RoughJS's overlapping double-strand effect.
+            const roughEllipse = rc.ellipse(0, 0, this.rx * 2, this.ry * 2, {
+                ...this.options,
+                disableMultiStroke: true,
+            });
             this.element = roughEllipse;
             this.group.appendChild(roughEllipse);
             this._isLivePreviewElement = false;
