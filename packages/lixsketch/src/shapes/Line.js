@@ -195,7 +195,11 @@ class Line {
                 lineElement.setAttribute('stroke-dasharray', this.options.strokeDasharray);
             }
         } else {
-            lineElement = rc.line(start.x, start.y, end.x, end.y, this.options);
+            // Single stroke pass: prevent RoughJS's overlapping double-strand effect.
+            lineElement = rc.line(start.x, start.y, end.x, end.y, {
+                ...this.options,
+                disableMultiStroke: true,
+            });
         }
         return lineElement;
     }

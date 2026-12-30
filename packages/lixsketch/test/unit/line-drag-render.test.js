@@ -81,4 +81,17 @@ describe('line drag rendering', () => {
     expect(line.startPoint).toEqual({ x: 18, y: 26 })
     expect(line.endPoint).toEqual({ x: 108, y: 86 })
   })
+
+  it('disables RoughJS multi-stroke on drawn lines without mutating options', () => {
+    renderLine.mockClear()
+    const line = new Line({ x: 0, y: 0 }, { x: 120, y: 40 }, { roughness: 3, seed: 42 })
+
+    expect(renderLine).toHaveBeenCalledTimes(1)
+    expect(renderLine).toHaveBeenCalledWith(0, 0, 120, 40, expect.objectContaining({
+      roughness: 3,
+      seed: 42,
+      disableMultiStroke: true,
+    }))
+    expect(line.options).not.toHaveProperty('disableMultiStroke')
+  })
 })
