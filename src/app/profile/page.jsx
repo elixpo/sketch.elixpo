@@ -454,7 +454,7 @@ export default function ProfilePage() {
                 type="button"
                 onClick={() => selectTab(tab.id)}
                 className={`flex min-w-max flex-1 cursor-pointer items-center justify-center gap-2 rounded-full px-3 py-2 text-xs font-bold transition-colors ${selected
-                  ? 'bg-ink text-white'
+                  ? 'bg-ink text-paper'
                   : 'text-muted hover:bg-paper hover:text-ink'
                 }`}
                 aria-current={selected ? 'page' : undefined}
