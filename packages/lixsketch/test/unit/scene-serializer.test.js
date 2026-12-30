@@ -371,14 +371,42 @@ describe('SceneSerializer', () => {
     })
   })
 
-  it('rejects invalid and corrupted scene data without changing the canvas', () => {
+  it('rejects invalid and corrupted scene data without changing the canvas', async () => {
     const existing = new BasicShape('rectangle', { x: 1, y: 2, width: 3, height: 4 })
     window.shapes.push(existing)
+    const existingSvgChildren = [...window.svg.children]
+    const existingSessionID = serializer.getSessionID()
+
+    for (const version of ['unknown', '1', 1.5, null, 0, -1, 2]) {
+      expect(serializer.validateScene({ format: 'lixsketch', version, shapes: [] })).toMatchObject({
+        valid: false,
+        error: `Unsupported version: ${version}`,
+      })
+    }
+    expect(serializer.validateScene({ format: 'lixsketch', shapes: [] })).toMatchObject({
+      valid: false,
+      error: 'Unsupported version: undefined',
+    })
+    expect(serializer.validateScene({ format: 'lixsketch', version: 1, shapes: [] })).toMatchObject({
+      valid: true,
+      shapeCount: 0,
+    })
 
     expect(serializer.validateScene(fixture('corrupt-scene.json')).valid).toBe(false)
     expect(serializer.loadScene(fixture('corrupt-scene.json'))).toBe(false)
     expect(serializer.loadScene({ format: 'lixsketch', version: 1, shapes: [null] })).toBe(false)
+
+    const invalidVersionFile = {
+      name: 'invalid-version.lixjson',
+      arrayBuffer: async () => new TextEncoder().encode(JSON.stringify({
+        format: 'lixsketch', version: 'unknown', shapes: [],
+      })).buffer,
+    }
+    const result = await serializer.openSceneFile(invalidVersionFile)
+    expect(result).toMatchObject({ success: false, error: 'Unsupported version: unknown' })
     expect(window.shapes).toEqual([existing])
+    expect(window.svg.children).toEqual(existingSvgChildren)
+    expect(serializer.getSessionID()).toBe(existingSessionID)
   })
 
   it('creates, serializes and binds single shapes for incremental collaboration', () => {
