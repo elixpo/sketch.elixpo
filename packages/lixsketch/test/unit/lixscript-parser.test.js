@@ -103,6 +103,54 @@ describe('LixScriptParser', () => {
     expect(result.shapes[0].props.text).toBe('こんにちは 🌿')
   })
 
+  it('keeps commas and semicolons inside quotes and parentheses in inline blocks', () => {
+    const result = parseLixScript(`
+      rect card at 10, 20 size 120x60 { label: "Hello, world", fill: rgba(255, 0, 0, 0.5); stroke: '#000' }
+      text note at 10, 90 { content: 'A; B, C' }
+    `)
+
+    expect(result.errors).toEqual([])
+    expect(result.shapes[0].props).toEqual({
+      label: 'Hello, world',
+      fill: 'rgba(255, 0, 0, 0.5)',
+      stroke: '#000',
+    })
+    expect(result.shapes[1].props.content).toBe('A; B, C')
+  })
+
+  it('leaves unknown $ variables unchanged while resolving known ones', () => {
+    const result = parseLixScript(`
+      $accent = #ff0000
+      rect inlineCard at 10, 20 size 120x60 { label: "Costs $5 only", stroke: $accent }
+      rect multiCard at 10, 100 size 120x60 {
+        label: "Costs $5 and $missing"
+        fill: $accent
+      }
+    `)
+
+    expect(result.errors).toEqual([])
+    expect(result.shapes[0].props).toEqual({
+      label: 'Costs $5 only',
+      stroke: '#ff0000',
+    })
+    expect(result.shapes[1].props).toEqual({
+      label: 'Costs $5 and $missing',
+      fill: '#ff0000',
+    })
+  })
+
+  it('keeps apostrophes in unquoted inline values without breaking following properties', () => {
+    const result = parseLixScript(
+      "text note at 10, 20 { content: don't stop; fill: rgba(0, 0, 0, 0.8) }",
+    )
+
+    expect(result.errors).toEqual([])
+    expect(result.shapes[0].props).toEqual({
+      content: "don't stop",
+      fill: 'rgba(0, 0, 0, 0.8)',
+    })
+  })
+
   it('parses a long program in one pass', () => {
     const source = Array.from(
       { length: 2_000 },

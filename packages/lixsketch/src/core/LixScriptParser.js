@@ -107,7 +107,7 @@ export function parseLixScript(source) {
           // Inline property block
           const blockMatch = rest.match(/\{([^}]*)\}/)
           if (blockMatch) {
-            const props = blockMatch[1].split(/[,;]/).map(s => s.trim()).filter(Boolean)
+            const props = splitInlineProperties(blockMatch[1])
             parseProperties(shape, props, variables, errors)
           }
           i++ // advance past this single line
@@ -231,6 +231,50 @@ function parseExpr(str, variables) {
 }
 
 /**
+ * Split an inline property block on commas or semicolons outside quotes and parentheses.
+ */
+function splitInlineProperties(block) {
+  const props = []
+  let current = ''
+  let quote = null
+  let parenDepth = 0
+
+  for (let i = 0; i < block.length; i++) {
+    const ch = block[i]
+    if (quote) {
+      current += ch
+      if (ch === '\\' && i + 1 < block.length) {
+        current += block[++i]
+      } else if (ch === quote) {
+        quote = null
+      }
+      continue
+    }
+
+    if (ch === '"' || (ch === "'" && (i === 0 || !/\w/.test(block[i - 1])))) {
+      quote = ch
+      current += ch
+    } else if (ch === '(') {
+      parenDepth++
+      current += ch
+    } else if (ch === ')') {
+      if (parenDepth > 0) parenDepth--
+      current += ch
+    } else if ((ch === ',' || ch === ';') && parenDepth === 0) {
+      const trimmed = current.trim()
+      if (trimmed) props.push(trimmed)
+      current = ''
+    } else {
+      current += ch
+    }
+  }
+
+  const trimmed = current.trim()
+  if (trimmed) props.push(trimmed)
+  return props
+}
+
+/**
  * Parse property lines into shape.props
  */
 function parseProperties(shape, lines, variables, errors) {
@@ -248,8 +292,8 @@ function parseProperties(shape, lines, variables, errors) {
     }
 
     // Resolve variables
-    value = value.replace(/\$(\w+)/g, (_, name) => {
-      return variables[name] !== undefined ? variables[name] : value
+    value = value.replace(/\$(\w+)/g, (match, name) => {
+      return variables[name] !== undefined ? variables[name] : match
     })
 
     // Parse numeric values
