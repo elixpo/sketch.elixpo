@@ -46,6 +46,7 @@ export default function CanvasPropertiesModal() {
   const collabIsAdmin = useCollabStore((s) => s.isAdmin)
   const collabConnectionId = useCollabStore((s) => s.connectionId)
   const sharingEnabled = useCollabStore((s) => s.sharingEnabled)
+  const defaultRole = useCollabStore((s) => s.defaultRole)
   const inviteToken = useCollabStore((s) => s.inviteToken)
   const maxUsers = useCollabStore((s) => s.maxUsers)
   const ws = useCollabStore((s) => s.ws)
@@ -349,6 +350,17 @@ export default function CanvasPropertiesModal() {
                     >
                       <i className="bx bx-refresh" aria-hidden="true" /> Rotate link
                     </button>
+                    <label className="col-span-3 flex items-center justify-between gap-2 pt-1 text-[10px] text-text-muted">
+                      New people join as
+                      <select
+                        value={defaultRole || 'editor'}
+                        onChange={(event) => sendCollabControl({ type: 'sharing-update', defaultRole: event.target.value })}
+                        className="rounded border border-border-light bg-surface px-1 py-0.5 text-[9px] text-text-secondary outline-none cursor-pointer"
+                      >
+                        <option value="editor">Editor</option>
+                        <option value="viewer">Viewer</option>
+                      </select>
+                    </label>
                   </div>
                 )}
                 {collabUsers && collabUsers.length > 0 && (

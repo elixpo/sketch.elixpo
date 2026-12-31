@@ -104,7 +104,9 @@ describe.each([['text', TextShape], ['code', CodeShape]])('rotated %s placement 
     const pasted = createGroup('')
     vi.stubGlobal('shapes', [])
     vi.stubGlobal('currentShape', null)
-    document.createElementNS = () => ({ firstElementChild: pasted })
+    // Paste parses clipboard markup in an inert document (SafeMarkup), then imports it.
+    vi.stubGlobal('DOMParser', class { parseFromString() { return { querySelector: (sel) => (sel === 'g' ? pasted : null) } } })
+    document.importNode = (node) => node
     document.getElementById = () => globalThis.svg
     globalThis.window.svg = globalThis.svg
     placeShapeData([data], 20, 30)

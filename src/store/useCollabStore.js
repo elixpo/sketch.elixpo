@@ -18,6 +18,7 @@ const useCollabStore = create((set, get) => ({
   expiresAt: null,
   adminUserId: null,
   sharingEnabled: true,
+  defaultRole: 'editor',
   inviteToken: null,
   inviteVersion: 1,
   maxUsers: 5,
@@ -41,6 +42,7 @@ const useCollabStore = create((set, get) => ({
     expiresAt: info.expiresAt,
     adminUserId: info.adminUserId,
     sharingEnabled: info.sharingEnabled !== false,
+    defaultRole: info.defaultRole === 'viewer' ? 'viewer' : 'editor',
     inviteToken: info.inviteToken || null,
     inviteVersion: info.inviteVersion || 1,
     maxUsers: Math.min(info.maxUsers || 5, 5),
@@ -77,6 +79,7 @@ const useCollabStore = create((set, get) => ({
 
   setRoomSettings: (settings) => set((s) => ({
     sharingEnabled: settings.sharingEnabled ?? s.sharingEnabled,
+    defaultRole: settings.defaultRole ?? s.defaultRole,
     inviteVersion: settings.inviteVersion ?? s.inviteVersion,
   })),
 
@@ -99,6 +102,7 @@ const useCollabStore = create((set, get) => ({
     expiresAt: null,
     adminUserId: null,
     sharingEnabled: true,
+    defaultRole: 'editor',
     inviteToken: null,
     inviteVersion: 1,
     maxUsers: 5,

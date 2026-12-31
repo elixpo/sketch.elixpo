@@ -2,7 +2,7 @@ export const runtime = 'edge'
 
 import { NextResponse } from 'next/server'
 import { getCloudflareBindings } from '@/lib/cloudflare'
-import { getAuthenticatedUser } from '@/lib/serverAuth'
+import { resolveAiQuotaIdentity } from '@/lib/aiQuotaIdentity'
 import {
   checkAiQuota,
   formatPostUsageQuota,
@@ -49,9 +49,10 @@ export async function POST(request) {
       return NextResponse.json({ error: 'API key not configured' }, { status: 500 })
     }
 
-    const authUser = await getAuthenticatedUser(request)
-    const userId = authUser?.id || (typeof body.userId === 'string' && body.userId.trim()) || null
-    const guestId = !userId && typeof body.guestId === 'string' && body.guestId.trim() ? body.guestId.trim() : null
+    // Signed-in users come only from the verified session. Everyone else is
+    // metered as a guest by client IP: a client-chosen guestId (or none) must
+    // not reset or skip the daily limit.
+    const { userId, guestId } = await resolveAiQuotaIdentity(request)
 
     let DB = null
     try {
@@ -61,7 +62,7 @@ export async function POST(request) {
     }
 
     let quotaState = null
-    if (DB && (userId || guestId)) {
+    if (DB) {
       quotaState = await checkAiQuota(DB, { userId, guestId })
       if (!quotaState.allowed) {
         return NextResponse.json(

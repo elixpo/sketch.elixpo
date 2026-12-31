@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server'
 import { getCloudflareBindings, generateToken } from '@/lib/cloudflare'
 import { getPlanLimits, normalizePlanTier } from '@/lib/planLimits'
 import { validateSceneSavePayload } from '@/lib/sceneValidation'
+import { actorOwnsScene, forbidden, resolveWorkspaceActor, unauthorized } from '@/lib/workspaceAuth'
 
 export const runtime = 'edge'
 
@@ -37,8 +38,16 @@ export async function POST(request) {
 
     const workspaceName = String(body.workspaceName || 'Untitled').slice(0, MAX_WORKSPACE_NAME_LENGTH)
 
-    const createdBy = typeof body.createdBy === 'string' ? body.createdBy : null
-    const ownerType = createdBy && !createdBy.startsWith('guest-') ? 'user' : 'guest'
+    // The owner comes from the verified session (or the guest secret), never
+    // from a client-supplied id.
+    const actor = await resolveWorkspaceActor(request, body.createdBy)
+    if (!actor) return unauthorized(NextResponse)
+    // Share-link snapshots (SaveModal) are unowned, read-only copies: they
+    // never count toward the workspace limit, never appear in a profile, and
+    // nobody can overwrite them once created.
+    const isSnapshot = permission === 'view' && sessionId.startsWith('snap-')
+    const createdBy = isSnapshot ? null : actor.id
+    const ownerType = actor.type
     let tier = 'guest'
     if (ownerType === 'user') {
       const user = await DB.prepare(`SELECT tier FROM users WHERE id = ?`).bind(createdBy).first()
@@ -48,10 +57,16 @@ export async function POST(request) {
 
     // Check if this is an update to an existing workspace (same session_id)
     const existing = await DB.prepare(
-      `SELECT id FROM scenes WHERE session_id = ?`
+      `SELECT id, created_by, owner_type, guest_secret_hash FROM scenes WHERE session_id = ?`
     ).bind(sessionId).first()
 
     if (existing) {
+      const { owns, claim } = actorOwnsScene(actor, existing)
+      if (!owns) return forbidden(NextResponse)
+      if (claim) {
+        await DB.prepare(`UPDATE scenes SET guest_secret_hash = ? WHERE id = ? AND guest_secret_hash IS NULL`)
+          .bind(actor.secretHash, existing.id).run()
+      }
       // Update existing workspace — no payload limit bypass; size validated above.
       // Ownership follows created_by, not whoever is saving.
       const expectedRevision = Number(body.expectedRevision)
@@ -105,8 +120,8 @@ export async function POST(request) {
 
     await DB.batch([
       DB.prepare(
-        `INSERT INTO scenes (id, session_id, workspace_name, encrypted_data, permission, created_by, size_bytes, owner_type, last_accessed_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, datetime('now'))`
+        `INSERT INTO scenes (id, session_id, workspace_name, encrypted_data, permission, created_by, size_bytes, owner_type, guest_secret_hash, last_accessed_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, datetime('now'))`
       ).bind(
         sceneId,
         sessionId,
@@ -115,7 +130,8 @@ export async function POST(request) {
         permission,
         createdBy,
         sizeBytes,
-        ownerType
+        ownerType,
+        isSnapshot ? null : actor.secretHash
       ),
       DB.prepare(
         `INSERT INTO scene_permissions (id, scene_id, token, permission)

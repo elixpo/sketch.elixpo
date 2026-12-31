@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server'
 import { getCloudflareBindings } from '@/lib/cloudflare'
 import { checkAiQuota, formatPostUsageQuota, recordAiUsage } from '@/lib/aiQuota'
+import { resolveAiQuotaIdentity } from '@/lib/aiQuotaIdentity'
 
 export const runtime = 'edge'
 
@@ -14,9 +15,8 @@ export async function POST(request) {
       return NextResponse.json({ error: 'Invalid JSON body' }, { status: 400 })
     }
 
-    if (!body?.userId && !body?.guestId) {
-      return NextResponse.json({ error: 'Missing userId or guestId' }, { status: 400 })
-    }
+    // Metered identity comes from the session or client IP, never the body.
+    const { userId, guestId } = await resolveAiQuotaIdentity(request)
 
     if (!DB) {
       console.warn('[api/ai/usage] D1 binding missing. Skipping DB insert and assuming local dev quota.')
@@ -28,8 +28,8 @@ export async function POST(request) {
     }
 
     const quota = await checkAiQuota(DB, {
-      userId: body.userId || null,
-      guestId: body.guestId || null,
+      userId,
+      guestId,
     })
 
     if (!quota.allowed) {
@@ -40,8 +40,8 @@ export async function POST(request) {
     }
 
     await recordAiUsage(DB, {
-      userId: body.userId || null,
-      guestId: body.guestId || null,
+      userId,
+      guestId,
       mode: body.mode || 'lixscript',
     })
 
