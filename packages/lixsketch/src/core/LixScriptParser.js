@@ -143,26 +143,26 @@ function parseShapeDeclaration(type, id, rest, lineNum, errors, variables) {
     // from X, Y to X, Y
     const connMatch = rest.match(/from\s+(.+?)\s+to\s+(.+?)(?:\s*\{|$)/)
     if (connMatch) {
-      shape.from = parsePointOrRef(connMatch[1].trim(), variables)
-      shape.to = parsePointOrRef(connMatch[2].trim(), variables)
+      shape.from = parsePointOrRef(connMatch[1].trim(), variables, lineNum, errors)
+      shape.to = parsePointOrRef(connMatch[2].trim(), variables, lineNum, errors)
     } else {
       errors.push({ line: lineNum, message: `${type} requires 'from ... to ...' syntax` })
     }
   } else {
     // at X, Y
-    const atMatch = rest.match(/at\s+([\w$.+\-*\s]+?),\s*([\w$.+\-*\s]+?)(?:\s+size|\s*\{|$)/)
+    const atMatch = rest.match(/at\s+([\w$.+\-*/()\s]+?),\s*([\w$.+\-*/()\s]+?)(?:\s+size|\s*\{|$)/)
     if (atMatch) {
-      shape.x = parseExpr(atMatch[1].trim(), variables)
-      shape.y = parseExpr(atMatch[2].trim(), variables)
+      shape.x = parseExpr(atMatch[1].trim(), variables, lineNum, errors)
+      shape.y = parseExpr(atMatch[2].trim(), variables, lineNum, errors)
     } else if (type !== 'frame') {
       errors.push({ line: lineNum, message: `${type} requires 'at X, Y' syntax` })
     }
 
     // size WxH
-    const sizeMatch = rest.match(/size\s+([\w$.+\-*]+)\s*x\s*([\w$.+\-*]+)/)
+    const sizeMatch = rest.match(/size\s+([\w$.+\-*/()]+)\s*x\s*([\w$.+\-*/()]+)/)
     if (sizeMatch) {
-      shape.width = parseExpr(sizeMatch[1].trim(), variables)
-      shape.height = parseExpr(sizeMatch[2].trim(), variables)
+      shape.width = parseExpr(sizeMatch[1].trim(), variables, lineNum, errors)
+      shape.height = parseExpr(sizeMatch[2].trim(), variables, lineNum, errors)
     }
   }
 
@@ -173,7 +173,7 @@ function parseShapeDeclaration(type, id, rest, lineNum, errors, variables) {
  * Parse a point reference — either a coordinate pair "X, Y" or
  * a shape reference "shapeId.side" or "shapeId.side + offset"
  */
-function parsePointOrRef(str, variables) {
+function parsePointOrRef(str, variables, lineNum, errors) {
   // shapeId.side [+/- offset]
   const refMatch = str.match(/^(\w+)\.(\w+)(?:\s*([+-])\s*([\d.]+))?$/)
   if (refMatch) {
@@ -184,50 +184,168 @@ function parsePointOrRef(str, variables) {
     }
   }
 
-  // X, Y coordinate pair
-  const coordMatch = str.match(/^([\d.]+)\s*,?\s*([\d.]+)$/)
-  if (coordMatch) {
-    return { x: parseFloat(coordMatch[1]), y: parseFloat(coordMatch[2]) }
-  }
-
   // Just a shape reference (center)
   if (/^\w+$/.test(str)) {
     return { ref: str, side: 'center', offset: 0 }
   }
 
+  // X, Y coordinate pair — evaluate both parts via parseExpr
+  if (str.includes(',')) {
+    const parts = str.split(',').map((part) => part.trim())
+    if (parts.length !== 2 || !parts[0] || !parts[1]) {
+      errors?.push({ line: lineNum, message: `Invalid point coordinates: ${str}` })
+      return { x: 0, y: 0 }
+    }
+    return {
+      x: parseExpr(parts[0], variables, lineNum, errors),
+      y: parseExpr(parts[1], variables, lineNum, errors),
+    }
+  }
+
+  errors?.push({ line: lineNum, message: `Invalid point or reference: ${str}` })
   return { x: 0, y: 0 }
 }
 
 /**
- * Parse a numeric expression, resolving variables.
- * Supports: numbers, $var, shapeId.prop, simple +/- arithmetic
+ * Evaluate a simple arithmetic expression (+, -, *, /, unary +/-, parentheses)
+ * without using eval or Function.
  */
-function parseExpr(str, variables) {
-  // Replace $variables
-  let resolved = str.replace(/\$(\w+)/g, (_, name) => {
-    return variables[name] !== undefined ? variables[name] : '0'
-  })
-
-  // If it's a simple number, return it
-  const num = parseFloat(resolved)
-  if (!isNaN(num) && String(num) === resolved.trim()) {
-    return num
+function evaluateArithmetic(expr) {
+  const tokens = []
+  let i = 0
+  while (i < expr.length) {
+    const ch = expr[i]
+    if (/\s/.test(ch)) {
+      i++
+      continue
+    }
+    if (ch === '+' || ch === '-' || ch === '*' || ch === '/' || ch === '(' || ch === ')') {
+      tokens.push(ch)
+      i++
+      continue
+    }
+    if (/\d/.test(ch) || ch === '.') {
+      const start = i
+      let dots = 0
+      while (i < expr.length && (/\d/.test(expr[i]) || expr[i] === '.')) {
+        if (expr[i] === '.') dots++
+        i++
+      }
+      const raw = expr.slice(start, i)
+      const val = Number(raw)
+      if (dots > 1 || raw === '.' || Number.isNaN(val)) {
+        throw new Error(`Invalid number "${raw}"`)
+      }
+      tokens.push(val)
+      continue
+    }
+    throw new Error(`Unexpected token "${ch}"`)
   }
 
-  // If it contains a shape reference like shapeId.prop, return as deferred
-  if (/\w+\.\w+/.test(resolved)) {
+  if (tokens.length === 0) {
+    throw new Error('Empty expression')
+  }
+
+  let pos = 0
+  const peek = () => tokens[pos]
+  const consume = () => tokens[pos++]
+
+  function parseAddSub() {
+    let left = parseMulDiv()
+    while (peek() === '+' || peek() === '-') {
+      const op = consume()
+      const right = parseMulDiv()
+      left = op === '+' ? left + right : left - right
+    }
+    return left
+  }
+
+  function parseMulDiv() {
+    let left = parseUnary()
+    while (peek() === '*' || peek() === '/') {
+      const op = consume()
+      const right = parseUnary()
+      if (op === '/' && right === 0) {
+        throw new Error('Division by zero')
+      }
+      left = op === '*' ? left * right : left / right
+    }
+    return left
+  }
+
+  function parseUnary() {
+    if (peek() === '-') {
+      consume()
+      return -parseUnary()
+    }
+    if (peek() === '+') {
+      consume()
+      return parseUnary()
+    }
+    return parsePrimary()
+  }
+
+  function parsePrimary() {
+    const tok = peek()
+    if (typeof tok === 'number') {
+      consume()
+      return tok
+    }
+    if (tok === '(') {
+      consume()
+      const val = parseAddSub()
+      if (peek() !== ')') {
+        throw new Error('Unclosed parenthesis')
+      }
+      consume()
+      return val
+    }
+    throw new Error(`Unexpected token "${tok ?? 'end of expression'}"`)
+  }
+
+  const value = parseAddSub()
+  if (pos !== tokens.length) {
+    throw new Error(`Unexpected token "${tokens[pos]}"`)
+  }
+  if (!Number.isFinite(value)) {
+    throw new Error('Expression did not evaluate to a finite number')
+  }
+  return value
+}
+
+/**
+ * Parse a numeric expression, resolving variables.
+ * Supports: numbers, $var, shapeId.prop, and +, -, *, / arithmetic with parentheses.
+ */
+function parseExpr(str, variables, lineNum, errors) {
+  let hasUndefinedVar = false
+  const resolved = str.replace(/\$(\w+)/g, (_, name) => {
+    if (variables[name] !== undefined) {
+      return variables[name]
+    }
+    errors?.push({ line: lineNum, message: `Undefined variable: $${name}` })
+    hasUndefinedVar = true
+    return '0'
+  })
+
+  if (hasUndefinedVar) {
+    return 0
+  }
+
+  // If it contains a shape reference like shapeId.prop (not a decimal number), return as deferred
+  if (/[A-Za-z_]\w*\.[A-Za-z_]\w*/.test(resolved)) {
     return { expr: resolved }
   }
 
-  // Try simple arithmetic (A + B, A - B)
-  const arithMatch = resolved.match(/^([\d.]+)\s*([+-])\s*([\d.]+)$/)
-  if (arithMatch) {
-    const a = parseFloat(arithMatch[1])
-    const b = parseFloat(arithMatch[3])
-    return arithMatch[2] === '+' ? a + b : a - b
+  try {
+    return evaluateArithmetic(resolved.trim())
+  } catch (err) {
+    errors?.push({
+      line: lineNum,
+      message: `Invalid numeric expression "${str}": ${err.message}`,
+    })
+    return 0
   }
-
-  return isNaN(num) ? 0 : num
 }
 
 /**
