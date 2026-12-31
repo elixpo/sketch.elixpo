@@ -22,6 +22,7 @@ import {
 } from '@elixpo/lixsketch/src/core/collab/index.js'
 
 import { COLLAB_URL } from '@/lib/env'
+import { getRoomGuestKey } from '@/utils/workspaceAuthHeaders'
 const PING_INTERVAL = 25000
 const RECONNECT_BASE = 1000
 const RECONNECT_MAX = 30000
@@ -105,6 +106,12 @@ export default function useCollaboration(roomId) {
     intentionalClose.current = false
     let disposed = false
     let engineWaitTimer = null
+    let roomGuestKey = null
+    let roomGuestKeyReady = false
+    getRoomGuestKey().catch(() => null).then((key) => {
+      roomGuestKey = key
+      roomGuestKeyReady = true
+    })
     let pointerDown = false
     let gestureEndTimer = null
     // Remote ops are applied shape by shape; the full scene load is only
@@ -129,7 +136,7 @@ export default function useCollaboration(roomId) {
     // Wait for engine to be ready
     const waitForEngine = () => {
       if (disposed) return
-      if (window.__sketchStoreApi) {
+      if (window.__sketchStoreApi && roomGuestKeyReady) {
         connect()
       } else {
         engineWaitTimer = setTimeout(waitForEngine, 200)
@@ -170,6 +177,8 @@ export default function useCollaboration(roomId) {
         workspaceName: btoa(encodeURIComponent(workspaceName)),
       })
       if (authToken) params.set('authToken', authToken)
+      // Signed out: the room derives this browser's guest ID from this key.
+      else if (roomGuestKey) params.set('guestKey', roomGuestKey)
       const invite = new URLSearchParams(window.location.search).get('invite')
       const adminToken = sessionStorage.getItem(`lixsketch-collab-admin:${roomId}`)
       if (invite) params.set('invite', invite)

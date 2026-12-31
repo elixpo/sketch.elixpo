@@ -3,6 +3,7 @@
 // Supports single and multi-selection copy/paste
 // Pastes at mouse pointer position with offset to prevent stacking
 
+import { parseSafeSvgFragment, sanitizeSvgTree } from './SafeMarkup.js';
 import { beginUndoBatch, endUndoBatch, pushCreateAction } from './UndoRedo.js';
 import { Rectangle } from '../shapes/Rectangle.js';
 import { Circle } from '../shapes/Circle.js';
@@ -36,9 +37,14 @@ function getSVGElement() {
 const SVG_NAMESPACE = 'http://www.w3.org/2000/svg';
 
 function parseSVGGroup(markup) {
-    const container = document.createElementNS(SVG_NAMESPACE, 'svg');
-    container.innerHTML = markup;
-    return container.firstElementChild;
+    // Clipboard data can come from another site. Parse it in an inert XML
+    // document and sanitize it; never via innerHTML on a live element,
+    // where an <img onerror> would fire during the parse.
+    const group = parseSafeSvgFragment(markup, 'g');
+    if (!group) return null;
+    const svgEl = getSVGElement();
+    const doc = svgEl?.ownerDocument || document;
+    return doc.importNode(group, true);
 }
 
 function getSVGCoordsFromMouse(e) {
@@ -509,7 +515,7 @@ function createShapeGeometryFromData(data, offsetX, offsetY) {
                 'image/svg+xml'
             );
             const parsedGroup = parsed.querySelector('g');
-            if (!parsedGroup || parsed.querySelector('parsererror')) return null;
+            if (!parsedGroup || parsed.querySelector('parsererror') || !sanitizeSvgTree(parsedGroup)) return null;
             const clonedEl = svgEl.ownerDocument.importNode(parsedGroup, true);
 
             const newX = data.x + offsetX;

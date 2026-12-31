@@ -1,3 +1,4 @@
+import { actorOwnsScene, resolveWorkspaceActor } from './workspaceAuth';
 export { RoomDurableObject } from './RoomDurableObject';
 
 export interface Env {
@@ -20,7 +21,7 @@ export interface Env {
 const CORS_HEADERS = {
   'Access-Control-Allow-Origin': '*',
   'Access-Control-Allow-Methods': 'GET, POST, DELETE, OPTIONS',
-  'Access-Control-Allow-Headers': 'Content-Type, Authorization',
+  'Access-Control-Allow-Headers': 'Content-Type, Authorization, X-Lixsketch-Guest-Secret',
 };
 
 const PLAN_LIMITS = {
@@ -439,16 +440,28 @@ async function handleSceneSave(request: Request, env: Env): Promise<Response> {
 
     const workspaceName = String(body.workspaceName || 'Untitled').slice(0, MAX_WORKSPACE_NAME_LENGTH);
 
-    const ownerType = body.createdBy && !body.createdBy.startsWith('guest-') ? 'user' : 'guest';
-    const tier = ownerType === 'user' ? await getUserTier(body.createdBy, env) : 'guest';
+    // Owner from the verified session or guest secret, never from createdBy.
+    const actor = await resolveWorkspaceActor(request, env, body.createdBy);
+    if (!actor) return json({ error: 'UNAUTHORIZED', message: 'Sign in or provide a valid guest session' }, 401);
+    const permission = body.permission === 'edit' ? 'edit' : 'view';
+    const isSnapshot = permission === 'view' && body.sessionId.startsWith('snap-');
+    const createdBy = isSnapshot ? null : actor.id;
+    const ownerType = actor.type;
+    const tier = ownerType === 'user' ? await getUserTier(actor.id, env) : 'guest';
     const maxWorkspaces = PLAN_LIMITS[tier].workspaces;
 
     // Check if updating an existing workspace
     const existing = await env.DB.prepare(
-      `SELECT id FROM scenes WHERE session_id = ?`
-    ).bind(body.sessionId).first<{ id: string }>();
+      `SELECT id, created_by, guest_secret_hash FROM scenes WHERE session_id = ?`
+    ).bind(body.sessionId).first<{ id: string; created_by: string | null; guest_secret_hash: string | null }>();
 
     if (existing) {
+      const { owns, claim } = actorOwnsScene(actor, existing);
+      if (!owns) return json({ error: 'FORBIDDEN', message: 'You do not own this workspace' }, 403);
+      if (claim) {
+        await env.DB.prepare(`UPDATE scenes SET guest_secret_hash = ? WHERE id = ? AND guest_secret_hash IS NULL`)
+          .bind(actor.secretHash, existing.id).run();
+      }
       const sizeBytes = new Blob([body.encryptedData]).size;
       const expectedRevision = Number(body.expectedRevision);
       const conditional = Number.isInteger(expectedRevision) && expectedRevision >= 0;
@@ -472,10 +485,10 @@ async function handleSceneSave(request: Request, env: Env): Promise<Response> {
     }
 
     // New workspace — enforce limit
-    if (body.createdBy) {
+    if (createdBy) {
       const count = await env.DB.prepare(
         `SELECT COUNT(*) as count FROM scenes WHERE created_by = ? AND owner_type = ?`
-      ).bind(body.createdBy, ownerType).first<{ count: number }>();
+      ).bind(createdBy, ownerType).first<{ count: number }>();
 
       if (count && count.count >= maxWorkspaces) {
         return json({
@@ -494,13 +507,13 @@ async function handleSceneSave(request: Request, env: Env): Promise<Response> {
 
     await env.DB.batch([
       env.DB.prepare(
-        `INSERT INTO scenes (id, session_id, workspace_name, encrypted_data, permission, created_by, size_bytes, owner_type, last_accessed_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, datetime('now'))`
-      ).bind(sceneId, body.sessionId, workspaceName, body.encryptedData, body.permission || 'view', body.createdBy || null, sizeBytes, ownerType),
+        `INSERT INTO scenes (id, session_id, workspace_name, encrypted_data, permission, created_by, size_bytes, owner_type, guest_secret_hash, last_accessed_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, datetime('now'))`
+      ).bind(sceneId, body.sessionId, workspaceName, body.encryptedData, permission, createdBy, sizeBytes, ownerType, isSnapshot ? null : actor.secretHash),
       env.DB.prepare(
         `INSERT INTO scene_permissions (id, scene_id, token, permission)
          VALUES (?, ?, ?, ?)`
-      ).bind(permissionId, sceneId, token, body.permission || 'view'),
+      ).bind(permissionId, sceneId, token, permission),
     ]);
 
     return json({ sceneId, token, revision: 0 }, 201);
@@ -573,68 +586,26 @@ async function handleSceneLoad(request: Request, env: Env): Promise<Response> {
 
 async function handleSceneDelete(request: Request, env: Env): Promise<Response> {
   try {
-    const body = await request.json() as {
-      token?: string;
-      sessionId?: string;
-      createdBy?: string;
-    };
+    const body = await request.json() as { sessionId?: string; createdBy?: string };
+    if (!body.sessionId) return json({ error: 'Missing sessionId' }, 400);
 
-    if (!body.sessionId) {
-      return json({ error: 'Missing sessionId' }, 400);
-    }
+    // Owner only. Share tokens are no longer accepted: they appear in
+    // view-only /s/<token> links.
+    const actor = await resolveWorkspaceActor(request, env, body.createdBy);
+    if (!actor) return json({ error: 'UNAUTHORIZED', message: 'Sign in or provide a valid guest session' }, 401);
 
-    // Workspace-owner deletion used by the canvas menu/profile. This is
-    // intentionally separate from token revocation so users can delete the
-    // editable workspace even when no share token is stored in the browser.
-    if (body.createdBy) {
-      const scene = await env.DB.prepare(
-        `SELECT id, created_by FROM scenes WHERE session_id = ?`
-      ).bind(body.sessionId).first<{ id: string; created_by: string | null }>();
+    const scene = await env.DB.prepare(
+      `SELECT id, created_by, guest_secret_hash FROM scenes WHERE session_id = ?`
+    ).bind(body.sessionId).first<{ id: string; created_by: string | null; guest_secret_hash: string | null }>();
+    if (!scene) return json({ error: 'Workspace not found' }, 404);
+    if (!actorOwnsScene(actor, scene).owns) return json({ error: 'FORBIDDEN', message: 'You do not own this workspace' }, 403);
 
-      if (!scene) return json({ error: 'Workspace not found' }, 404);
-      if (scene.created_by !== body.createdBy) return json({ error: 'Unauthorized' }, 403);
-
-      await env.DB.batch([
-        env.DB.prepare(`DELETE FROM canvas_docs WHERE session_id = ?`).bind(body.sessionId),
-        env.DB.prepare(`DELETE FROM image_assets WHERE session_id = ?`).bind(body.sessionId),
-        env.DB.prepare(`DELETE FROM scene_permissions WHERE scene_id = ?`).bind(scene.id),
-        env.DB.prepare(`DELETE FROM scenes WHERE id = ?`).bind(scene.id),
-      ]);
-
-      return json({ success: true });
-    }
-
-    if (!body.token) {
-      return json({ error: 'Missing token or owner identity' }, 400);
-    }
-
-    // Verify the token belongs to the session before deleting
-    const perm = await env.DB.prepare(
-      `SELECT sp.scene_id, s.session_id
-       FROM scene_permissions sp
-       JOIN scenes s ON sp.scene_id = s.id
-       WHERE sp.token = ?`
-    ).bind(body.token).first<{
-      scene_id: string;
-      session_id: string;
-    }>();
-
-    if (!perm) {
-      return json({ error: 'Scene not found' }, 404);
-    }
-
-    if (perm.session_id !== body.sessionId) {
-      return json({ error: 'Unauthorized — session mismatch' }, 403);
-    }
-
-    // Delete the scene (cascade deletes scene_permissions). Also drop
-    // the paired canvas doc — there's no real FK so we cascade manually.
     await env.DB.batch([
-      env.DB.prepare(`DELETE FROM canvas_docs WHERE session_id = ?`).bind(perm.session_id),
-      env.DB.prepare(`DELETE FROM image_assets WHERE session_id = ?`).bind(perm.session_id),
-      env.DB.prepare(`DELETE FROM scenes WHERE id = ?`).bind(perm.scene_id),
+      env.DB.prepare(`DELETE FROM canvas_docs WHERE session_id = ?`).bind(body.sessionId),
+      env.DB.prepare(`DELETE FROM image_assets WHERE session_id = ?`).bind(body.sessionId),
+      env.DB.prepare(`DELETE FROM scene_permissions WHERE scene_id = ?`).bind(scene.id),
+      env.DB.prepare(`DELETE FROM scenes WHERE id = ?`).bind(scene.id),
     ]);
-
     return json({ success: true });
   } catch (err) {
     return json({ error: 'Failed to delete scene' }, 500);
@@ -648,15 +619,14 @@ async function handleSceneDelete(request: Request, env: Env): Promise<Response> 
 async function handleSceneList(request: Request, env: Env): Promise<Response> {
   try {
     const url = new URL(request.url);
-    const userId = url.searchParams.get('userId');
-    const guestId = url.searchParams.get('guestId');
-
-    if (!userId && !guestId) {
-      return json({ error: 'Missing userId or guestId' }, 400);
-    }
-
-    const identifier = userId || guestId;
-    const ownerType = userId ? 'user' : 'guest';
+    // Only the caller's own workspaces; unclaimed legacy guest rows are
+    // excluded until the owner's next save claims them.
+    const actor = await resolveWorkspaceActor(request, env, url.searchParams.get('guestId'));
+    if (!actor) return json({ error: 'UNAUTHORIZED', message: 'Sign in or provide a valid guest session' }, 401);
+    const userId = actor.type === 'user' ? actor.id : null;
+    const identifier = actor.id;
+    const ownerType = actor.type;
+    const guestFilter = actor.type === 'guest' ? ' AND s.guest_secret_hash = ?' : '';
 
     const scenes = await env.DB.prepare(
       `SELECT s.id, s.session_id, s.workspace_name, s.created_at, s.updated_at,
@@ -667,9 +637,9 @@ async function handleSceneList(request: Request, env: Env): Promise<Response> {
               sp.token
        FROM scenes s
        LEFT JOIN scene_permissions sp ON sp.scene_id = s.id
-       WHERE s.created_by = ? AND s.owner_type = ?
+       WHERE s.created_by = ? AND s.owner_type = ?${guestFilter}
        ORDER BY s.last_accessed_at DESC`
-    ).bind(identifier, ownerType).all();
+    ).bind(identifier, ownerType, ...(actor.type === 'guest' ? [actor.secretHash] : [])).all();
 
     const tier = userId ? await getUserTier(userId, env) : 'guest';
     const maxWorkspaces = PLAN_LIMITS[tier].workspaces;
@@ -852,11 +822,28 @@ async function handleImageDelete(request: Request, env: Env): Promise<Response> 
     const body = await request.json() as {
       publicId?: string;
       sessionId?: string;
+      createdBy?: string;
     };
 
     if (!body.publicId && !body.sessionId) {
       return json({ error: 'Missing publicId or sessionId' }, 400);
     }
+
+    // Only the owner of the workspace the image belongs to may delete it.
+    // (Previously unauthenticated, and a short sessionId deleted by prefix.)
+    const actor = await resolveWorkspaceActor(request, env, body.createdBy);
+    if (!actor) return json({ error: 'UNAUTHORIZED', message: 'Sign in or provide a valid guest session' }, 401);
+    let sessionId = body.sessionId || null;
+    if (body.publicId) {
+      const asset = await env.DB.prepare(`SELECT session_id FROM image_assets WHERE public_id = ?`)
+        .bind(body.publicId).first<{ session_id: string }>();
+      if (!asset) return json({ error: 'Image not found' }, 404);
+      if (sessionId && sessionId !== asset.session_id) return json({ error: 'FORBIDDEN' }, 403);
+      sessionId = asset.session_id;
+    }
+    const scene = await env.DB.prepare(`SELECT created_by, guest_secret_hash FROM scenes WHERE session_id = ?`)
+      .bind(sessionId).first<{ created_by: string | null; guest_secret_hash: string | null }>();
+    if (!actorOwnsScene(actor, scene).owns) return json({ error: 'FORBIDDEN', message: 'You do not own this workspace' }, 403);
 
     const cloudName = 'elixpo';
 
@@ -887,8 +874,8 @@ async function handleImageDelete(request: Request, env: Env): Promise<Response> 
 
     if (body.sessionId) {
       // Delete all images for a session
-      await deleteCloudinaryFolder(body.sessionId, env);
-      await env.DB.prepare(`DELETE FROM image_assets WHERE session_id = ?`).bind(body.sessionId).run();
+      await deleteCloudinaryFolder(sessionId as string, env);
+      await env.DB.prepare(`DELETE FROM image_assets WHERE session_id = ?`).bind(sessionId).run();
       return json({ success: true });
     }
 

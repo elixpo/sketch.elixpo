@@ -6,6 +6,7 @@
  * File extension: .lixsketch (actually JSON)
  */
 
+import { sanitizeSvgTree } from './SafeMarkup.js';
 import { Rectangle } from '../shapes/Rectangle.js';
 import { Circle } from '../shapes/Circle.js';
 import { Line } from '../shapes/Line.js';
@@ -443,7 +444,8 @@ function deserializeShape(data) {
             const parser = new DOMParser();
             const doc = parser.parseFromString(`<svg xmlns="${ns}">${data.groupHTML}</svg>`, 'image/svg+xml');
             const group = doc.querySelector('g');
-            if (!group) return null;
+            // Scrub before importing into the live page (GHSA-3j43-x4cx-96x4).
+            if (!group || !sanitizeSvgTree(group)) return null;
             const imported = svgEl.ownerDocument.importNode(group, true);
             svgEl.appendChild(imported);
             const shape = new TextShape(imported);
@@ -456,7 +458,8 @@ function deserializeShape(data) {
             const parser = new DOMParser();
             const doc = parser.parseFromString(`<svg xmlns="${ns}">${data.groupHTML}</svg>`, 'image/svg+xml');
             const group = doc.querySelector('g');
-            if (!group) return null;
+            // Scrub before importing into the live page (GHSA-3j43-x4cx-96x4).
+            if (!group || !sanitizeSvgTree(group)) return null;
             const imported = svgEl.ownerDocument.importNode(group, true);
             svgEl.appendChild(imported);
             const shape = new CodeShape(imported);
@@ -504,7 +507,8 @@ function deserializeShape(data) {
             // Wrap in <svg> so the parser treats the <g> as a valid child, not a document root
             const doc = parser.parseFromString(`<svg xmlns="${ns}">${data.elementHTML}</svg>`, 'image/svg+xml');
             const iconGroup = doc.querySelector('g');
-            if (!iconGroup) return null;
+            // Scrub before importing into the live page (GHSA-3j43-x4cx-96x4).
+            if (!iconGroup || !sanitizeSvgTree(iconGroup)) return null;
             const imported = svgEl.ownerDocument.importNode(iconGroup, true);
             svgEl.appendChild(imported);
             const shape = new IconShape(imported);
