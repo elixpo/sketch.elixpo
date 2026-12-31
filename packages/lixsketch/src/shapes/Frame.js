@@ -1310,6 +1310,12 @@ startLabelEdit(labelElement) {
                             shape.startPoint.y = this.y + relSY * this.height;
                             shape.endPoint.x = this.x + relEX * this.width;
                             shape.endPoint.y = this.y + relEY * this.height;
+                            if (shape.controlPoint) {
+                                const relCX = (shape.controlPoint.x - oldX) / oldW;
+                                const relCY = (shape.controlPoint.y - oldY) / oldH;
+                                shape.controlPoint.x = this.x + relCX * this.width;
+                                shape.controlPoint.y = this.y + relCY * this.height;
+                            }
                             if (shape.controlPoint1) {
                                 const relC1X = (shape.controlPoint1.x - oldX) / oldW;
                                 const relC1Y = (shape.controlPoint1.y - oldY) / oldH;
