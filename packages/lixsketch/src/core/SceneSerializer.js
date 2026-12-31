@@ -965,6 +965,8 @@ export async function openSceneFile(file) {
         if (!validation.valid) return { success: false, error: validation.error };
         resetSessionID(); // New session for loaded scene
         const result = loadScene(scene);
+        // The history belongs to the canvas that was just replaced.
+        if (result) clearUndoHistory();
         if (result && scene.settings && typeof window.__applyLixsketchSceneSettings === 'function') {
             try { window.__applyLixsketchSceneSettings(scene.settings); } catch (err) { console.warn('[SceneSerializer] settings apply failed:', err); }
         }
