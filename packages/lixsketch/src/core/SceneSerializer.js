@@ -759,10 +759,11 @@ export function loadScene(sceneData, options = {}) {
         delete frame.isBeingMovedByFrame;
         delete frame.isDraggedOutTemporarily;
 
-        // Ensure the frame's own clipGroup is direct child of svg — sub-frames
-        // that didn't get re-parented yet are handled in the next loop.
-        if (frame.clipGroup && frame.clipGroup.parentNode !== svgEl) {
-            svgEl.appendChild(frame.clipGroup);
+        // Keep a nested frame's clipGroup beside its background in the
+        // enclosing frame, regardless of which frame is reconciled first.
+        const frameParent = frame.parentFrame?.clipGroup || svgEl;
+        if (frame.clipGroup && frame.clipGroup.parentNode !== frameParent) {
+            frameParent.appendChild(frame.clipGroup);
         }
 
         for (const child of frame.containedShapes || []) {
@@ -793,6 +794,19 @@ export function loadScene(sceneData, options = {}) {
         if (typeof frame.updateClipPath === 'function') frame.updateClipPath();
         if (typeof frame.draw === 'function') {
             try { frame.draw(); } catch (err) { console.warn('[SceneSerializer] frame redraw failed:', err); }
+        }
+    }
+
+    // SVG paints siblings in DOM order. Match each layer to the restored
+    // shape-array order only after containment and frame redraws are complete.
+    // Reorder within the existing parent so clipped children stay in frames.
+    for (const shape of window.shapes) {
+        const el = shape.group || shape.element;
+        const parent = el?.parentNode;
+        if (!parent) continue;
+        parent.appendChild(el);
+        if (shape.shapeName === 'frame' && shape.clipGroup?.parentNode === parent) {
+            parent.appendChild(shape.clipGroup);
         }
     }
 
