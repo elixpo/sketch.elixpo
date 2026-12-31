@@ -162,4 +162,70 @@ describe('LixScriptParser', () => {
     expect(result.shapes).toHaveLength(2_000)
     expect(result.shapes.at(-1)).toMatchObject({ id: 'node1999', x: 1999, y: 2000 })
   })
+
+  it('parses negative coordinates in lines and arrows', () => {
+    const result = parseLixScript(`
+      line l from -50, 100 to 200, -100
+      arrow a from -10.5, -20.5 to 30, 40
+    `)
+
+    expect(result.errors).toEqual([])
+    expect(result.shapes[0]).toMatchObject({
+      from: { x: -50, y: 100 },
+      to: { x: 200, y: -100 },
+    })
+    expect(result.shapes[1]).toMatchObject({
+      from: { x: -10.5, y: -20.5 },
+      to: { x: 30, y: 40 },
+    })
+  })
+
+  it('resolves variable coordinates and arithmetic in lines, arrows, and rects', () => {
+    const result = parseLixScript(`
+      $x = 300
+      $y = 40
+      line l from $x, $y to $x + 200, $y
+      rect a at 10 * 5, 100 / 4 size (10+20)*2x50
+    `)
+
+    expect(result.errors).toEqual([])
+    expect(result.shapes[0]).toMatchObject({
+      from: { x: 300, y: 40 },
+      to: { x: 500, y: 40 },
+    })
+    expect(result.shapes[1]).toMatchObject({
+      x: 50,
+      y: 25,
+      width: 60,
+      height: 50,
+    })
+  })
+
+  it('evaluates decimal, unary, and grouped arithmetic without treating decimals as shape refs', () => {
+    const result = parseLixScript(`
+      rect r at 1.5 + 2.5, -5 + 10 size 10x10
+      rect g at (2 + 3) * 4, --6 size 10x10
+    `)
+
+    expect(result.errors).toEqual([])
+    expect(result.shapes[0]).toMatchObject({ x: 4, y: 5 })
+    expect(result.shapes[1]).toMatchObject({ x: 20, y: 6 })
+  })
+
+  it('reports errors for invalid coordinates, undefined variables, malformed expressions, and division by zero', () => {
+    const result = parseLixScript(`
+      line badCoords from 10, to 20, 30
+      line badToken from 10 @ 20 to 30, 40
+      line missingVar from $nope, 40 to 500, 40
+      rect divZero at 10 / 0, 20 size 10x10
+    `)
+
+    expect(result.errors).toHaveLength(4)
+    expect(result.errors[0].line).toBe(2)
+    expect(result.errors[1].line).toBe(3)
+    expect(result.errors[2].line).toBe(4)
+    expect(result.errors[3].line).toBe(5)
+    expect(result.errors[2].message).toContain('$nope')
+    expect(result.errors[3].message).toContain('Division by zero')
+  })
 })
