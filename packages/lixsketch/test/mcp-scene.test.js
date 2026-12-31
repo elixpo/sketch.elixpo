@@ -23,6 +23,52 @@ test('rejects revision conflicts without changing input', () => {
   assert.equal(scene.mcpRevision, 0);
 });
 
+test('rejects translating an unknown shape ID without changing the scene or revision', () => {
+  const scene = applyScenePatch(createEmptyScene(), [
+    { op: 'add', shape: { type: 'rectangle', shapeID: 'known-shape', x: 10, y: 20, width: 30, height: 40 } },
+  ]).scene;
+  const original = structuredClone(scene);
+
+  assert.throws(() => applyScenePatch(scene, [
+    { op: 'translate', shapeIDs: ['missing-shape'], dx: 5, dy: 0 },
+  ]), /Shape "missing-shape" was not found/);
+  assert.deepEqual(scene, original);
+});
+
+test('rejects mixed valid and unknown translation IDs atomically', () => {
+  const scene = applyScenePatch(createEmptyScene(), [
+    { op: 'add', shape: { type: 'rectangle', shapeID: 'known-shape', x: 10, y: 20, width: 30, height: 40 } },
+  ]).scene;
+  const original = structuredClone(scene);
+
+  assert.throws(() => applyScenePatch(scene, [
+    { op: 'translate', shapeIDs: ['known-shape', 'missing-shape'], dx: 5, dy: 0 },
+  ]), /Shape "missing-shape" was not found/);
+  assert.deepEqual(scene, original);
+  assert.equal(scene.shapes[0].x, 10);
+});
+
+test('translates existing single and multiple shape IDs', () => {
+  const initial = applyScenePatch(createEmptyScene(), [
+    { op: 'add', shape: { type: 'rectangle', shapeID: 'shape-a', x: 10, y: 20, width: 30, height: 40 } },
+    { op: 'add', shape: { type: 'rectangle', shapeID: 'shape-b', x: 50, y: 60, width: 30, height: 40 } },
+  ]).scene;
+
+  const single = applyScenePatch(initial, [
+    { op: 'translate', shapeIDs: ['shape-a'], dx: 5, dy: -2 },
+  ]);
+  assert.equal(single.revision, initial.mcpRevision + 1);
+  assert.deepEqual(single.changedShapeIDs, ['shape-a']);
+  assert.deepEqual(single.scene.shapes.map(({ x, y }) => ({ x, y })), [{ x: 15, y: 18 }, { x: 50, y: 60 }]);
+
+  const multiple = applyScenePatch(single.scene, [
+    { op: 'translate', shapeIDs: ['shape-a', 'shape-b'], dx: -3, dy: 4 },
+  ]);
+  assert.equal(multiple.revision, single.revision + 1);
+  assert.deepEqual(multiple.changedShapeIDs, ['shape-a', 'shape-b']);
+  assert.deepEqual(multiple.scene.shapes.map(({ x, y }) => ({ x, y })), [{ x: 12, y: 22 }, { x: 47, y: 64 }]);
+});
+
 test('does not allow raw text markup updates', () => {
   const initial = applyScenePatch(createEmptyScene(), [{ op: 'add', shape: { type: 'text', shapeID: 'safe-text', x: 0, y: 0, text: 'Safe' } }]).scene;
   assert.throws(() => applyScenePatch(initial, [{ op: 'update', shapeID: 'safe-text', changes: { groupHTML: '<script>bad()</script>' } }]), /Cannot update text fields/);
