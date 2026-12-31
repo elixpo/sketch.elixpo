@@ -709,6 +709,26 @@ describe('undo/redo keyboard shortcuts', () => {
     expect(shapes).toHaveLength(0)
   })
 
+  it('undoes exactly one action for a single keyboard event', () => {
+    const first = createdShape()
+    createdShape()
+
+    keydown(event())
+
+    expect(shapes).toHaveLength(1)
+    expect(shapes[0]).toBe(first)
+  })
+
+  it('supports Cmd+Z and Cmd+Shift+Z', () => {
+    const shape = createdShape()
+
+    keydown(event({ ctrlKey: false, metaKey: true }))
+    expect(shapes).toHaveLength(0)
+
+    keydown(event({ key: 'Z', ctrlKey: false, metaKey: true, shiftKey: true }))
+    expect(shapes).toEqual([shape])
+  })
+
   it('leaves Ctrl+Z to native text undo inside a textarea', () => {
     createdShape()
     const e = event({ target: { tagName: 'TEXTAREA', isContentEditable: false } })
