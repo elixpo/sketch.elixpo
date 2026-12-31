@@ -149,14 +149,6 @@
             return;
         }
 
-        // Ctrl+Z / Ctrl+Shift+Z
-        if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') {
-            e.preventDefault();
-            if (e.shiftKey) { if (engine && engine.redo) engine.redo(); }
-            else { if (engine && engine.undo) engine.undo(); }
-            return;
-        }
-
         // Ctrl+0/+/-
         if ((e.ctrlKey || e.metaKey) && e.key === '0') { e.preventDefault(); if (window.resetZoom) window.resetZoom(); return; }
         if ((e.ctrlKey || e.metaKey) && (e.key === '=' || e.key === '+')) { e.preventDefault(); if (window.zoomIn) window.zoomIn(); return; }
