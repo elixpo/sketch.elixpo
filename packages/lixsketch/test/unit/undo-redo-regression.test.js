@@ -126,6 +126,43 @@ describe('UndoRedo regressions for recent tools', () => {
     for (const child of [...defs.children]) defs.removeChild(child)
   })
 
+  it('removes and restores the text group while keeping the TextShape instance in the scene', () => {
+    const group = node('text-group')
+    svgNode.appendChild(group)
+    const text = { shapeID: 'text-1', shapeName: 'text', group }
+    shapes.push(text)
+    pushCreateAction({ type: 'text', element: text, shapeName: 'text' })
+
+    undo()
+    expect(shapes).toEqual([])
+    expect(group.parentNode).toBeNull()
+
+    redo()
+    expect(shapes).toEqual([text])
+    expect(group.parentNode).toBe(svgNode)
+    expect(svgNode.children).toEqual([defs, group])
+
+    undo()
+    redo()
+    expect(shapes).toEqual([text])
+    expect(svgNode.children).toEqual([defs, group])
+  })
+
+  it('still undoes and redoes text creation recorded as a raw SVG node', () => {
+    const group = node('legacy-text')
+    svgNode.appendChild(group)
+    shapes.push(group)
+    pushCreateAction({ type: 'text', element: group })
+
+    undo()
+    expect(shapes).toEqual([])
+    expect(group.parentNode).toBeNull()
+
+    redo()
+    expect(shapes).toEqual([group])
+    expect(group.parentNode).toBe(svgNode)
+  })
+
   it('restores frame creation and its initial attachments as one action', () => {
     const child = rectangle('child', 20, 30)
     const targetFrame = frame('frame')

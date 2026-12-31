@@ -1055,20 +1055,17 @@ export function undo() {
         action.shape.clipPath?.remove();
     } else
     if (action.shape.type === 'text') {
-        // Handle text creation undo
-        if (action.shape.element && action.shape.element.parentNode) {
-            action.shape.element.parentNode.removeChild(action.shape.element);
-        } else if (action.shape.parentNode) {
-            action.shape.parentNode.removeChild(action.shape);
-        }
+        // Text creation records a TextShape wrapper, not an SVG node.
+        const textShape = action.shape.element || action.shape;
+        const group = textShape.group || textShape;
+        if (group.parentNode) group.parentNode.removeChild(group);
 
-        // Remove from shapes array
-        const idx = shapes.indexOf(action.shape.element || action.shape);
+        const idx = shapes.indexOf(textShape);
         if (idx !== -1) shapes.splice(idx, 1);
 
         // Clean up any arrow attachments to this text
         if (typeof cleanupAttachments === 'function') {
-            cleanupAttachments(action.shape.element || action.shape);
+            cleanupAttachments(textShape);
         }
     } else if (action.shape.type === 'image') {
         // Handle image creation undo
@@ -1615,11 +1612,11 @@ export function redo() {
         }
     } else
     if (action.shape.type === 'text') {
-        // Handle text creation redo
+        // Restore the SVG group to the canvas and the wrapper to the scene.
+        const textShape = action.shape.element || action.shape;
         if (svg) {
-            svg.appendChild(action.shape.element || action.shape);
-            // Add back to shapes array
-            shapes.push(action.shape.element || action.shape);
+            svg.appendChild(textShape.group || textShape);
+            if (!shapes.includes(textShape)) shapes.push(textShape);
         }
     }
     else if (action.shape.type === 'image') {
