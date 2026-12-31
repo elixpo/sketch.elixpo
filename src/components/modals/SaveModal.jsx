@@ -1,6 +1,6 @@
 "use client"
 
-import { useState, useEffect, useCallback } from 'react'
+import { useState, useEffect, useCallback, useRef } from 'react'
 import useUIStore, { MAX_WORKSPACE_NAME_LENGTH } from '@/store/useUIStore'
 import useCollabStore from '@/store/useCollabStore'
 import { getSessionID } from '@/hooks/useSessionID'
@@ -12,6 +12,7 @@ import useAuthStore from '@/store/useAuthStore'
 import useSketchStore from '@/store/useSketchStore'
 import { triggerCloudSync } from '@/hooks/useAutoSave'
 import { saveLixSketchFile } from '@/utils/sceneFiles'
+import { getTabFocusTarget, restoreFocus } from '@/utils/dialogFocus'
 import {
   canvasToLosslessPNG,
   createExportSVG,
@@ -55,6 +56,16 @@ const MODAL_TABS = [
   { id: 'publish', label: 'Publish', icon: 'bx-world', description: 'Publish a public template that others can fork or clone.' },
 ]
 
+function isRestorableOpener(element) {
+  if (!element || element === document.body || element.isConnected === false) return false
+  if (typeof element.focus !== 'function') return false
+  if (element.hasAttribute?.('disabled')) return false
+  if (typeof element.closest === 'function' && element.closest('[inert], [aria-hidden="true"], [hidden]')) {
+    return false
+  }
+  return true
+}
+
 // ── Component ────────────────────────────────────────────────
 
 export default function SaveModal() {
@@ -73,6 +84,10 @@ export default function SaveModal() {
   const [activeTab, setActiveTab] = useState('save')
   const [savingNow, setSavingNow] = useState(false)
   const [saveMessage, setSaveMessage] = useState('')
+  const dialogRef = useRef(null)
+  const closeButtonRef = useRef(null)
+  const openerRef = useRef(null)
+  const tabRefs = useRef([])
 
   // Live collab state
   const [collabLink, setCollabLink] = useState('')
@@ -156,6 +171,37 @@ export default function SaveModal() {
   useEffect(() => {
     if (saveModalOpen && !publishTitle) setPublishTitle(workspaceName || '')
   }, [saveModalOpen, publishTitle, workspaceName])
+
+  // Escape is handled globally by useKeyboardShortcuts.js so stacked modals
+  // close in one place without competing listeners.
+  useEffect(() => {
+    if (!saveModalOpen) return
+    const opener = document.activeElement
+    openerRef.current = opener && opener !== document.body && typeof opener.focus === 'function' ? opener : null
+
+    if (closeButtonRef.current && typeof closeButtonRef.current.focus === 'function') {
+      closeButtonRef.current.focus()
+    } else {
+      dialogRef.current?.focus?.()
+    }
+
+    const handleTabTrap = (event) => {
+      if (event.key !== 'Tab') return
+      const target = getTabFocusTarget(dialogRef.current, document.activeElement, event.shiftKey)
+      if (target && typeof target.focus === 'function') {
+        event.preventDefault()
+        target.focus()
+      }
+    }
+    document.addEventListener('keydown', handleTabTrap)
+
+    return () => {
+      document.removeEventListener('keydown', handleTabTrap)
+      const previous = openerRef.current
+      openerRef.current = null
+      restoreFocus(isRestorableOpener(previous) ? previous : null)
+    }
+  }, [saveModalOpen])
 
   if (!saveModalOpen) return null
 
@@ -388,6 +434,20 @@ export default function SaveModal() {
     toggleSaveModal()
   }
 
+  const handleTabKeyDown = (event, index) => {
+    if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return
+    const nextIndex = event.key === 'Home'
+      ? 0
+      : event.key === 'End'
+        ? MODAL_TABS.length - 1
+        : event.key === 'ArrowRight'
+          ? (index + 1) % MODAL_TABS.length
+          : (index - 1 + MODAL_TABS.length) % MODAL_TABS.length
+    event.preventDefault()
+    setActiveTab(MODAL_TABS[nextIndex].id)
+    tabRefs.current[nextIndex]?.focus()
+  }
+
   // ── Render ──
 
   return (
@@ -396,17 +456,24 @@ export default function SaveModal() {
       onClick={toggleSaveModal}
     >
       {/* Backdrop */}
-      <div className="absolute inset-0 bg-black/60 backdrop-blur-sm" />
+      <div className="absolute inset-0 bg-black/60 backdrop-blur-sm" aria-hidden="true" />
 
       {/* Modal */}
       <div
-        className="relative bg-surface-card border border-border-light rounded-2xl w-[640px] max-w-[94vw] mx-4 max-h-[90vh] overflow-y-auto docs-scroll"
+        ref={dialogRef}
+        tabIndex={-1}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="save-modal-title"
+        className="relative bg-surface-card border border-border-light rounded-2xl w-[640px] max-w-[94vw] mx-4 max-h-[90vh] overflow-y-auto docs-scroll outline-none"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}
         <div className="flex items-center justify-between px-6 pt-5 pb-3">
-          <h2 className="text-text-primary text-base font-medium">Workspace actions</h2>
+          <h2 id="save-modal-title" className="text-text-primary text-base font-medium">Workspace actions</h2>
           <button
+            ref={closeButtonRef}
+            type="button"
             onClick={toggleSaveModal}
             className="w-7 h-7 flex items-center justify-center rounded-lg text-text-muted hover:text-text-primary hover:bg-surface-hover cursor-pointer transition-all duration-200"
             aria-label="Close"
@@ -415,18 +482,32 @@ export default function SaveModal() {
           </button>
         </div>
 
-        <div className="mx-6 mb-4 grid grid-cols-4 gap-1 rounded-xl border border-border-light bg-surface/70 p-1">
-          {MODAL_TABS.map((tab) => (
-            <button
-              key={tab.id}
-              type="button"
-              onClick={() => setActiveTab(tab.id)}
-              className={`flex cursor-pointer items-center justify-center gap-1.5 rounded-lg px-2 py-2 text-xs transition ${activeTab === tab.id ? 'bg-accent-blue/20 text-accent-blue shadow-sm' : 'text-text-muted hover:bg-surface-hover hover:text-text-primary'}`}
-            >
-              <i className={`bx ${tab.icon} text-sm`} aria-hidden="true"/>
-              {tab.label}
-            </button>
-          ))}
+        <div
+          role="tablist"
+          aria-label="Workspace actions sections"
+          className="mx-6 mb-4 grid grid-cols-4 gap-1 rounded-xl border border-border-light bg-surface/70 p-1"
+        >
+          {MODAL_TABS.map((tab, index) => {
+            const active = activeTab === tab.id
+            return (
+              <button
+                key={tab.id}
+                ref={(element) => { tabRefs.current[index] = element }}
+                id={`save-tab-${tab.id}`}
+                type="button"
+                role="tab"
+                aria-selected={active}
+                aria-controls={`save-tabpanel-${tab.id}`}
+                tabIndex={active ? 0 : -1}
+                onClick={() => setActiveTab(tab.id)}
+                onKeyDown={(event) => handleTabKeyDown(event, index)}
+                className={`flex cursor-pointer items-center justify-center gap-1.5 rounded-lg px-2 py-2 text-xs transition ${active ? 'bg-accent-blue/20 text-accent-blue shadow-sm' : 'text-text-muted hover:bg-surface-hover hover:text-text-primary'}`}
+              >
+                <i className={`bx ${tab.icon} text-sm`} aria-hidden="true"/>
+                {tab.label}
+              </button>
+            )
+          })}
         </div>
 
         <div className="px-6 pb-6 flex flex-col gap-4">
@@ -435,13 +516,20 @@ export default function SaveModal() {
             <p className="mt-1 text-[11px] leading-5 text-text-dim">{MODAL_TABS.find((tab) => tab.id === activeTab)?.description}</p>
           </div>
           {/* Workspace Name */}
-          {activeTab === 'save' && <div className="space-y-4">
+          {activeTab === 'save' && <div
+            role="tabpanel"
+            id="save-tabpanel-save"
+            aria-labelledby="save-tab-save"
+            tabIndex={0}
+            className="space-y-4 outline-none"
+          >
           <div>
             <div className="mb-1.5 flex items-center justify-between">
-              <label className="text-text-dim text-xs uppercase tracking-wider">Workspace Name</label>
+              <label htmlFor="save-workspace-name" className="text-text-dim text-xs uppercase tracking-wider">Workspace Name</label>
               <span className="text-[10px] text-text-dim">{workspaceName.length}/{MAX_WORKSPACE_NAME_LENGTH}</span>
             </div>
             <input
+              id="save-workspace-name"
               type="text"
               value={workspaceName}
               maxLength={MAX_WORKSPACE_NAME_LENGTH}
@@ -456,13 +544,19 @@ export default function SaveModal() {
               <span className={`mt-0.5 h-2.5 w-2.5 shrink-0 rounded-full ${saveStatus === 'cloud' ? 'bg-green-400' : saveStatus === 'failed' ? 'bg-red-400' : 'bg-yellow-400'}`} />
               <div className="flex-1"><p className="text-sm text-text-primary">Encrypted workspace save</p><p className="mt-1 text-[10px] leading-5 text-text-dim">Save the canvas and paired document locally, then sync the encrypted payload when cloud storage is available.</p></div>
             </div>
-            <button onClick={handleSaveNow} disabled={savingNow} className="mt-4 flex w-full cursor-pointer items-center justify-center gap-2 rounded-lg bg-accent-blue py-2.5 text-sm text-white hover:bg-accent-blue-hover disabled:opacity-50"><i className={`bx ${savingNow ? 'bx-loader-alt animate-spin' : 'bx-save'}`} aria-hidden="true" />{savingNow ? 'Saving…' : 'Save workspace now'}</button>
-            {saveMessage && <p className="mt-2 text-[10px] leading-4 text-text-muted">{saveMessage}</p>}
+            <button type="button" onClick={handleSaveNow} disabled={savingNow} className="mt-4 flex w-full cursor-pointer items-center justify-center gap-2 rounded-lg bg-accent-blue py-2.5 text-sm text-white hover:bg-accent-blue-hover disabled:opacity-50"><i className={`bx ${savingNow ? 'bx-loader-alt animate-spin' : 'bx-save'}`} aria-hidden="true" />{savingNow ? 'Saving…' : 'Save workspace now'}</button>
+            {saveMessage && <p role="status" className="mt-2 text-[10px] leading-4 text-text-muted">{saveMessage}</p>}
           </div>
           </div>}
 
           {/* ── Export As ── */}
-          {activeTab === 'export' && <div className="p-3.5 rounded-xl border border-border-light bg-surface/50">
+          {activeTab === 'export' && <div
+            role="tabpanel"
+            id="save-tabpanel-export"
+            aria-labelledby="save-tab-export"
+            tabIndex={0}
+            className="p-3.5 rounded-xl border border-border-light bg-surface/50 outline-none"
+          >
             <div className="flex items-center gap-2 mb-3">
               <i className="bx bx-export text-lg text-accent-blue" aria-hidden="true" />
               <span className="text-text-primary text-sm font-medium">Export As</span>
@@ -487,7 +581,7 @@ export default function SaveModal() {
             {/* Background toggle */}
             <div className="flex items-center gap-3 mb-3">
               <p className="text-text-dim text-[10px] uppercase tracking-wider shrink-0">BG</p>
-              <div className="flex items-center gap-1 flex-1">
+              <div role="group" aria-label="Export background" className="flex items-center gap-1 flex-1">
                 {[
                   { value: 'dark', label: 'Dark', icon: 'bxs-moon' },
                   { value: 'light', label: 'Light', icon: 'bxs-sun' },
@@ -495,6 +589,8 @@ export default function SaveModal() {
                 ].map((opt) => (
                   <button
                     key={opt.value}
+                    type="button"
+                    aria-pressed={bgMode === opt.value}
                     onClick={() => setBgMode(opt.value)}
                     className={`flex-1 flex items-center justify-center gap-1 py-1.5 rounded-lg text-[11px] cursor-pointer transition-all duration-200 ${
                       bgMode === opt.value
@@ -511,11 +607,13 @@ export default function SaveModal() {
 
             {/* Scale selector (for PNG) */}
             <div className="flex items-center gap-3 mb-3">
-              <p className="text-text-dim text-[10px] uppercase tracking-wider shrink-0">Scale</p>
-              <div className="flex items-center gap-1 flex-1">
+              <p id="save-export-scale-label" className="text-text-dim text-[10px] uppercase tracking-wider shrink-0">Scale</p>
+              <div role="group" aria-labelledby="save-export-scale-label" className="flex items-center gap-1 flex-1">
                 {[1, 2, 4, 8].map((s) => (
                   <button
                     key={s}
+                    type="button"
+                    aria-pressed={exportScale === s}
                     onClick={() => setExportScale(s)}
                     className={`flex-1 py-1.5 rounded-lg text-[11px] cursor-pointer transition-all duration-200 ${
                       exportScale === s
@@ -535,6 +633,7 @@ export default function SaveModal() {
             {/* Format buttons */}
             <div className="grid grid-cols-2 gap-2">
               <button
+                type="button"
                 onClick={handleExportPNG}
                 className="flex items-center gap-2 px-3 py-2.5 rounded-lg bg-accent-blue hover:bg-accent-blue-hover text-text-primary text-xs cursor-pointer transition-all duration-200"
               >
@@ -542,6 +641,7 @@ export default function SaveModal() {
                 PNG Image
               </button>
               <button
+                type="button"
                 onClick={handleExportSVG}
                 className="flex items-center gap-2 px-3 py-2.5 rounded-lg bg-surface hover:bg-surface-hover border border-border-light text-text-secondary text-xs cursor-pointer transition-all duration-200"
               >
@@ -549,6 +649,7 @@ export default function SaveModal() {
                 SVG Vector
               </button>
               <button
+                type="button"
                 onClick={handleExportPDF}
                 title={limits.pdfExport ? 'Export PDF' : (PAID_PLANS_ENABLED ? 'PDF export is available on Pro' : 'PDF export is not available on this account')}
                 className="flex items-center gap-2 px-3 py-2.5 rounded-lg bg-surface hover:bg-surface-hover border border-border-light text-text-secondary text-xs cursor-pointer transition-all duration-200"
@@ -558,6 +659,7 @@ export default function SaveModal() {
                 {PAID_PLANS_ENABLED && !limits.pdfExport && <span className="ml-auto rounded bg-accent-blue/15 px-1.5 py-0.5 text-[8px] uppercase text-accent-blue">Pro</span>}
               </button>
               <button
+                type="button"
                 onClick={handleExportLixjson}
                 className="flex items-center gap-2 px-3 py-2.5 rounded-lg bg-surface hover:bg-surface-hover border border-border-light text-text-secondary text-xs cursor-pointer transition-all duration-200"
               >
@@ -565,6 +667,7 @@ export default function SaveModal() {
                 .lixjson Scene
               </button>
               <button
+                type="button"
                 onClick={handleExportLixSketch}
                 title="Readable LixSketch DSL text — diff-friendly, editable by hand"
                 className="flex items-center gap-2 px-3 py-2.5 rounded-lg bg-surface hover:bg-surface-hover border border-border-light text-text-secondary text-xs cursor-pointer transition-all duration-200"
@@ -575,8 +678,15 @@ export default function SaveModal() {
             </div>
           </div>}
 
-          {/* ── Live Collaborate ── */}
-          {activeTab === 'share' && <div className="p-3.5 rounded-xl border border-border-light bg-surface/50">
+          {/* ── Live Collaborate + View-only share ── */}
+          {activeTab === 'share' && <div
+            role="tabpanel"
+            id="save-tabpanel-share"
+            aria-labelledby="save-tab-share"
+            tabIndex={0}
+            className="flex flex-col gap-4 outline-none"
+          >
+          <div className="p-3.5 rounded-xl border border-border-light bg-surface/50">
             <div className="flex items-center gap-2 mb-2.5">
               <i className="bx bx-group text-lg text-accent-blue" aria-hidden="true" />
               <div className="flex-1">
@@ -593,7 +703,9 @@ export default function SaveModal() {
               <>
                 {collabLink && (
                   <div className="flex items-center gap-2">
+                    <label htmlFor="save-collab-link" className="sr-only">Collaboration link</label>
                     <input
+                      id="save-collab-link"
                       type="text"
                       value={collabLink}
                       readOnly
@@ -601,6 +713,7 @@ export default function SaveModal() {
                       onClick={(e) => e.target.select()}
                     />
                     <button
+                      type="button"
                       onClick={handleCopyCollabLink}
                       className={`shrink-0 px-3 py-2 rounded-lg text-xs font-medium cursor-pointer transition-all duration-200 ${
                         collabCopied
@@ -619,6 +732,7 @@ export default function SaveModal() {
                   </div>
                 )}
                 <button
+                  type="button"
                   onClick={handleEndSession}
                   className="w-full mt-2 py-2 rounded-lg border border-red-500/30 text-red-400 text-xs cursor-pointer hover:bg-red-500/10 transition-all duration-200 flex items-center justify-center gap-1.5"
                 >
@@ -628,6 +742,7 @@ export default function SaveModal() {
               </>
             ) : (
               <button
+                type="button"
                 onClick={handleStartCollab}
                 disabled={startingCollab}
                 className="w-full py-2.5 rounded-lg bg-accent-blue hover:bg-accent-blue-hover text-text-primary text-sm cursor-pointer transition-all duration-200 disabled:opacity-50"
@@ -637,12 +752,12 @@ export default function SaveModal() {
             )}
 
             {(collabError || collabRuntimeError) && (
-              <p className="text-red-400 text-[10px] mt-2">{collabError || collabRuntimeError}</p>
+              <p role="alert" className="text-red-400 text-[10px] mt-2">{collabError || collabRuntimeError}</p>
             )}
-          </div>}
+          </div>
 
           {/* ── One-time view-only share (issue #24 bug #9) ── */}
-          {activeTab === 'share' && <div className="p-3.5 rounded-xl border border-border-light bg-surface/50">
+          <div className="p-3.5 rounded-xl border border-border-light bg-surface/50">
             <div className="flex items-center gap-2 mb-2.5">
               <i className="bx bx-link-alt text-lg text-accent-blue" aria-hidden="true" />
               <div className="flex-1">
@@ -657,7 +772,9 @@ export default function SaveModal() {
 
             {shareLink ? (
               <div className="flex items-center gap-2">
+                <label htmlFor="save-view-only-link" className="sr-only">View-only share link</label>
                 <input
+                  id="save-view-only-link"
                   type="text"
                   value={shareLink}
                   readOnly
@@ -665,6 +782,7 @@ export default function SaveModal() {
                   onClick={(e) => e.target.select()}
                 />
                 <button
+                  type="button"
                   onClick={handleCopyShareLink}
                   className={`shrink-0 px-3 py-2 rounded-lg text-xs font-medium cursor-pointer transition-all duration-200 ${
                     shareCopied
@@ -677,6 +795,7 @@ export default function SaveModal() {
               </div>
             ) : (
               <button
+                type="button"
                 onClick={handleCreateShareLink}
                 disabled={creatingShare}
                 className="w-full py-2.5 rounded-lg bg-accent-blue/15 hover:bg-accent-blue/25 text-accent-blue text-sm cursor-pointer transition-all duration-200 disabled:opacity-50 flex items-center justify-center gap-1.5"
@@ -687,12 +806,19 @@ export default function SaveModal() {
             )}
 
             {shareError && (
-              <p className="text-red-400 text-[10px] mt-2">{shareError}</p>
+              <p role="alert" className="text-red-400 text-[10px] mt-2">{shareError}</p>
             )}
+          </div>
           </div>}
 
           {/* ── Public workspace template ── */}
-          {activeTab === 'publish' && <div className="p-3.5 rounded-xl border border-accent-blue/25 bg-accent-blue/5">
+          {activeTab === 'publish' && <div
+            role="tabpanel"
+            id="save-tabpanel-publish"
+            aria-labelledby="save-tab-publish"
+            tabIndex={0}
+            className="p-3.5 rounded-xl border border-accent-blue/25 bg-accent-blue/5 outline-none"
+          >
             <div className="mb-3 flex items-start gap-2">
               <i className="bx bx-world text-lg text-accent-blue" aria-hidden="true" />
               <div className="flex-1">
@@ -704,26 +830,30 @@ export default function SaveModal() {
             {publishedUrl ? (
               <div>
                 <div className="flex gap-2">
-                  <input readOnly value={publishedUrl} onClick={(event) => event.target.select()} className="min-w-0 flex-1 rounded-lg border border-border-light bg-surface px-2.5 py-2 text-xs text-text-secondary outline-none" />
-                  <button onClick={() => navigator.clipboard.writeText(publishedUrl)} className="cursor-pointer rounded-lg bg-accent-blue px-3 text-xs text-white hover:bg-accent-blue-hover">Copy</button>
+                  <label htmlFor="save-published-url" className="sr-only">Published template URL</label>
+                  <input id="save-published-url" readOnly value={publishedUrl} onClick={(event) => event.target.select()} className="min-w-0 flex-1 rounded-lg border border-border-light bg-surface px-2.5 py-2 text-xs text-text-secondary outline-none" />
+                  <button type="button" onClick={() => navigator.clipboard.writeText(publishedUrl)} className="cursor-pointer rounded-lg bg-accent-blue px-3 text-xs text-white hover:bg-accent-blue-hover">Copy</button>
                 </div>
                 <a href={publishedUrl} target="_blank" rel="noreferrer" className="mt-2 inline-flex items-center gap-1 text-[10px] text-accent-blue hover:underline">Open published template <i className="bx bx-link-external" aria-hidden="true" /></a>
-                <button onClick={() => handlePublishTemplate(true)} disabled={publishing} className="mt-2 ml-4 cursor-pointer text-[10px] text-text-dim hover:text-accent-blue disabled:opacity-50"><i className="bx bx-refresh mr-1" aria-hidden="true" />{publishing ? 'Updating…' : 'Update public snapshot'}</button>
+                <button type="button" onClick={() => handlePublishTemplate(true)} disabled={publishing} className="mt-2 ml-4 cursor-pointer text-[10px] text-text-dim hover:text-accent-blue disabled:opacity-50"><i className="bx bx-refresh mr-1" aria-hidden="true" />{publishing ? 'Updating…' : 'Update public snapshot'}</button>
               </div>
             ) : (
               <div className="space-y-2.5">
-                <input value={publishTitle} maxLength={72} onChange={(event) => setPublishTitle(event.target.value)} placeholder="Public title" className="w-full rounded-lg border border-border-light bg-surface px-3 py-2 text-xs text-text-primary outline-none focus:border-accent-blue" />
-                <textarea value={publishDescription} maxLength={600} onChange={(event) => setPublishDescription(event.target.value)} placeholder="What can people build with this workspace?" rows={3} className="w-full resize-none rounded-lg border border-border-light bg-surface px-3 py-2 text-xs leading-5 text-text-primary outline-none focus:border-accent-blue" />
-                <input value={publishTags} onChange={(event) => setPublishTags(event.target.value)} placeholder="Tags, separated by commas (up to 6)" className="w-full rounded-lg border border-border-light bg-surface px-3 py-2 text-xs text-text-primary outline-none focus:border-accent-blue" />
+                <label htmlFor="save-publish-title" className="sr-only">Public title</label>
+                <input id="save-publish-title" value={publishTitle} maxLength={72} onChange={(event) => setPublishTitle(event.target.value)} placeholder="Public title" className="w-full rounded-lg border border-border-light bg-surface px-3 py-2 text-xs text-text-primary outline-none focus:border-accent-blue" />
+                <label htmlFor="save-publish-description" className="sr-only">Public description</label>
+                <textarea id="save-publish-description" value={publishDescription} maxLength={600} onChange={(event) => setPublishDescription(event.target.value)} placeholder="What can people build with this workspace?" rows={3} className="w-full resize-none rounded-lg border border-border-light bg-surface px-3 py-2 text-xs leading-5 text-text-primary outline-none focus:border-accent-blue" />
+                <label htmlFor="save-publish-tags" className="sr-only">Tags</label>
+                <input id="save-publish-tags" value={publishTags} onChange={(event) => setPublishTags(event.target.value)} placeholder="Tags, separated by commas (up to 6)" className="w-full rounded-lg border border-border-light bg-surface px-3 py-2 text-xs text-text-primary outline-none focus:border-accent-blue" />
                 <div className="rounded-lg border border-yellow-400/20 bg-yellow-400/5 p-2.5 text-[10px] leading-4 text-yellow-200/80">
                   <i className="bx bx-info-circle mr-1" aria-hidden="true" />Everything in this snapshot becomes public. Private or access-controlled media may not work for other users.
                 </div>
-                <button onClick={() => handlePublishTemplate(false)} disabled={publishing} className="flex w-full cursor-pointer items-center justify-center gap-1.5 rounded-lg bg-accent-blue py-2.5 text-sm text-white hover:bg-accent-blue-hover disabled:opacity-50">
+                <button type="button" onClick={() => handlePublishTemplate(false)} disabled={publishing} className="flex w-full cursor-pointer items-center justify-center gap-1.5 rounded-lg bg-accent-blue py-2.5 text-sm text-white hover:bg-accent-blue-hover disabled:opacity-50">
                   <i className="bx bx-upload" aria-hidden="true" />{!isAuthenticated ? 'Sign in to publish' : publishing ? 'Publishing…' : 'Publish workspace'}
                 </button>
               </div>
             )}
-            {publishError && <p className="mt-2 text-[10px] text-red-400">{publishError}</p>}
+            {publishError && <p role="alert" className="mt-2 text-[10px] text-red-400">{publishError}</p>}
           </div>}
         </div>
       </div>

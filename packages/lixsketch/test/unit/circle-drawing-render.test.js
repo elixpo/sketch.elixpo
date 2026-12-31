@@ -106,4 +106,17 @@ describe('circle drawing render', () => {
     expect(animationFrames.size).toBe(0)
     expect(circle.isBeingDrawn).toBe(false)
   })
+
+  it('disables RoughJS multi-stroke on drawn circles without mutating options', () => {
+    renderEllipse.mockClear()
+    const circle = new Circle(50, 50, 30, 20, { roughness: 1.5, seed: 42 })
+
+    expect(renderEllipse).toHaveBeenCalledTimes(1)
+    expect(renderEllipse).toHaveBeenCalledWith(0, 0, 60, 40, expect.objectContaining({
+      roughness: 1.5,
+      seed: 42,
+      disableMultiStroke: true,
+    }))
+    expect(circle.options).not.toHaveProperty('disableMultiStroke')
+  })
 })
