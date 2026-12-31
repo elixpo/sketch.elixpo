@@ -964,7 +964,9 @@ export async function openSceneFile(file) {
 export function validateScene(data) {
     if (!data || typeof data !== 'object') return { valid: false, error: 'Not a valid JSON object' };
     if (data.format !== 'lixsketch') return { valid: false, error: 'Not a LixSketch scene file (missing format field)' };
-    if (!data.version || data.version > FORMAT_VERSION) return { valid: false, error: `Unsupported version: ${data.version}` };
+    if (!Number.isInteger(data.version) || data.version < 1 || data.version > FORMAT_VERSION) {
+        return { valid: false, error: `Unsupported version: ${data.version}` };
+    }
     if (!Array.isArray(data.shapes)) return { valid: false, error: 'Invalid scene: missing shapes array' };
     for (let index = 0; index < data.shapes.length; index += 1) {
         const shape = data.shapes[index];

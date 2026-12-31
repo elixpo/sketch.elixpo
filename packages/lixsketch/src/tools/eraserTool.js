@@ -1,7 +1,8 @@
 /* eslint-disable */
 // Eraser tool - extracted from eraserTool.js
-// Depends on globals: svg, isEraserToolActive, ACTION_DELETE, historyStack, redoStack, clearAllSelections
+// Depends on globals: svg, isEraserToolActive
 import { createEraserTrail, updateEraserTrail, fadeOutEraserTrail, forceCleanupEraserTrail, getIsErasing, setIsErasing, getTargetedElements } from '../core/EraserTrail.js';
+import { multiSelection } from '../core/Selection.js';
 
 function getEraserCursorSVG() {
   const isLight = document.documentElement.dataset.canvasTheme === 'light' || document.body?.classList.contains('theme-light');
@@ -13,15 +14,16 @@ function getEraserCursorSVG() {
 // Expose force cleanup on window so SketchEngine can call it on tool switch
 window.forceCleanupEraserTrail = forceCleanupEraserTrail;
 
-// Walk up from any element to find its top-level SVG child (direct child of svg)
-function findTopLevelGroup(element) {
-    if (!element || element === svg) return null;
+// Walk up from any element to the shape it belongs to. Shapes inside a frame
+// are nested in the frame's clip group, so a direct child of svg is not enough.
+function findShapeElement(element) {
     let current = element;
-    while (current && current.parentNode !== svg) {
+    while (current && current !== svg) {
+        const node = current;
+        if (window.shapes?.some(s => (s.group || s.element) === node)) return node;
         current = current.parentNode;
-        if (!current || current === document.body) return null;
     }
-    return current;
+    return null;
 }
 
 // --- Function to highlight elements under the eraser ---
@@ -32,8 +34,7 @@ function handleElementHighlight(clientX, clientY) {
   const element = document.elementFromPoint(clientX, clientY);
   if (!element || element === svg) return;
 
-  // Find the top-level SVG child group for this element
-  let elementToHighlight = findTopLevelGroup(element);
+  const elementToHighlight = findShapeElement(element);
 
   // Skip the eraser trail paths and any pointer-events:none elements
   if (!elementToHighlight) return;
@@ -56,49 +57,18 @@ function removeHighlight() {
 }
 
 function removeTargetedElements() {
-    const targetedElements = getTargetedElements();
-    const elementsToRemove = Array.from(targetedElements);
+    const erased = Array.from(getTargetedElements());
+    if (erased.length === 0) return;
 
-    if (elementsToRemove.length > 0) {
-        const deletionActions = [];
+    // Restore the opacity first so undo brings the shapes back fully visible.
+    removeHighlight();
 
-        elementsToRemove.forEach(element => {
-            const originalOpacity = element.dataset.storedOpacity || "1";
-            deletionActions.push({
-                type: ACTION_DELETE,
-                element: element,
-                parent: element.parentNode,
-                nextSibling: element.nextSibling,
-                originalOpacity: originalOpacity,
-            });
-
-            // Remove from DOM
-            if (element.parentNode) {
-                element.parentNode.removeChild(element);
-            }
-
-            // Also remove from the global shapes array
-            if (window.shapes) {
-                const idx = window.shapes.findIndex(s =>
-                    s.element === element ||
-                    s.group === element ||
-                    s.wrapper === element
-                );
-                if (idx !== -1) {
-                    window.shapes.splice(idx, 1);
-                }
-            }
-        });
-
-        if (deletionActions.length > 0 && window.historyStack) {
-            window.historyStack.push(...deletionActions);
-        }
-
-        window.redoStack = [];
-        if (typeof clearAllSelections === 'function') clearAllSelections();
-        if (typeof updateUndoRedoButtons === 'function') updateUndoRedoButtons();
-        targetedElements.clear();
-    }
+    // Same path as the Delete key: undo, frames and attached arrows included.
+    multiSelection.clearSelection();
+    window.shapes
+        .filter(s => erased.includes(s.group || s.element))
+        .forEach(s => multiSelection.selectedShapes.add(s));
+    window.deleteSelectedShapes({ confirmReset: false });
 }
 
 // --- Event Listeners ---
