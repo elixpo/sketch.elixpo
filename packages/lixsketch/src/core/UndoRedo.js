@@ -713,6 +713,7 @@ export function captureShapeGeometry(shape) {
     Object.assign(state, pickUserSize({}, shape));
     if (shape.startPoint) state.startPoint = clonePoint(shape.startPoint);
     if (shape.endPoint) state.endPoint = clonePoint(shape.endPoint);
+    if (shape.controlPoint) state.controlPoint = clonePoint(shape.controlPoint);
     if (shape.controlPoint1) state.controlPoint1 = clonePoint(shape.controlPoint1);
     if (shape.controlPoint2) state.controlPoint2 = clonePoint(shape.controlPoint2);
     if (Array.isArray(shape.points)) state.points = shape.points.map(point => Array.isArray(point) ? [...point] : point);
@@ -731,7 +732,7 @@ function restoreShapeGeometry(shape, state) {
         if (state[key] !== undefined) shape[key] = state[key];
     }
     restoreUserSize(shape, state);
-    for (const key of ['startPoint', 'endPoint', 'controlPoint1', 'controlPoint2']) {
+    for (const key of ['startPoint', 'endPoint', 'controlPoint', 'controlPoint1', 'controlPoint2']) {
         if (state[key] !== undefined) shape[key] = clonePoint(state[key]);
     }
     if (state.points) shape.points = state.points.map(point => Array.isArray(point) ? [...point] : point);
