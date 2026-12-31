@@ -471,6 +471,58 @@ describe('SceneSerializer', () => {
     expect(serializer.getSessionID()).toBe(existingSessionID)
   })
 
+  it.each([
+    ['two regular shapes', [
+      { type: 'rectangle', shapeID: 'duplicate-id', x: 0, y: 0, width: 10, height: 10, options: {} },
+      { type: 'circle', shapeID: 'duplicate-id', x: 20, y: 20, rx: 5, ry: 5, options: {} },
+    ]],
+    ['a frame and a regular shape', [
+      { type: 'frame', shapeID: 'duplicate-id', x: 0, y: 0, width: 100, height: 100, options: {} },
+      { type: 'rectangle', shapeID: 'duplicate-id', x: 10, y: 10, width: 10, height: 10, options: {} },
+    ]],
+  ])('rejects duplicate IDs in %s without changing the existing scene', async (_description, shapes) => {
+    const existing = new BasicShape('rectangle', { x: 1, y: 2, width: 3, height: 4 })
+    existing.shapeID = 'existing-shape'
+    window.shapes.push(existing)
+    const existingSvgChildren = [...window.svg.children]
+    const existingSessionID = serializer.getSessionID()
+    const file = {
+      name: 'duplicate-ids.json',
+      arrayBuffer: async () => new TextEncoder().encode(JSON.stringify({
+        format: 'lixsketch', version: 1, shapes,
+      })).buffer,
+    }
+
+    const result = await serializer.openSceneFile(file)
+
+    expect(result).toMatchObject({
+      success: false,
+      error: 'Duplicate shape ID "duplicate-id" at index 1',
+    })
+    expect(window.shapes).toEqual([existing])
+    expect(window.svg.children).toEqual(existingSvgChildren)
+    expect(serializer.getSessionID()).toBe(existingSessionID)
+  })
+
+  it('imports scenes with unique shape IDs through openSceneFile', async () => {
+    const file = {
+      name: 'unique-ids.json',
+      arrayBuffer: async () => new TextEncoder().encode(JSON.stringify({
+        format: 'lixsketch',
+        version: 1,
+        shapes: [
+          { type: 'rectangle', shapeID: 'rectangle-1', x: 0, y: 0, width: 10, height: 10, options: {} },
+          { type: 'circle', shapeID: 'circle-1', x: 20, y: 20, rx: 5, ry: 5, options: {} },
+        ],
+      })).buffer,
+    }
+
+    const result = await serializer.openSceneFile(file)
+
+    expect(result).toMatchObject({ success: true, kind: 'json', validation: { valid: true, shapeCount: 2 } })
+    expect(window.shapes.map(shape => shape.shapeID)).toEqual(['rectangle-1', 'circle-1'])
+  })
+
   it('clears the undo history when a file replaces the canvas, but not when opening fails (#447)', async () => {
     const file = (scene) => ({
       name: 'scene.lixjson',

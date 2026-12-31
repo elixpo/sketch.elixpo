@@ -222,6 +222,37 @@ describe('ScenePersistence', () => {
         expect(await store.read('b')).not.toBeNull()
     })
 
+    it('recreates an identical scene and its assets after garbage collection (#495)', async () => {
+        const kv = persistence.createMemoryKV()
+        const store = persistence.createAsyncSceneStore({ kv })
+        const scene = buildSyntheticScene({ total: 100, inlineImages: 2, inlineImageBytes: 2000 })
+
+        await store.write('a', scene)
+        expect(await store.gc([])).toBe(2)
+        expect(await store.read('a')).toBeNull()
+        expect(store.lastJSON('a')).toBeNull()
+
+        expect((await store.write('a', scene)).skipped).toBe(false)
+        expect((await store.read('a')).scene).toEqual(scene)
+        expect((await store.write('a', scene)).skipped).toBe(true)
+    })
+
+    it('preserves shared assets and retained snapshots when collecting another scene (#495)', async () => {
+        const kv = persistence.createMemoryKV()
+        const store = persistence.createAsyncSceneStore({ kv })
+        const scene = buildSyntheticScene({ total: 100, inlineImages: 2, inlineImageBytes: 2000 })
+
+        await store.write('a', scene)
+        await store.write('b', scene)
+        expect(await store.gc(['b'])).toBe(0)
+        expect(await store.read('a')).toBeNull()
+        expect((await store.read('b')).scene).toEqual(scene)
+        expect((await store.write('b', scene)).skipped).toBe(true)
+
+        expect((await store.write('a', scene)).skipped).toBe(false)
+        expect((await store.read('a')).scene).toEqual(scene)
+    })
+
     it('marks a superseded async write as stale', async () => {
         const kv = persistence.createMemoryKV()
         const store = persistence.createAsyncSceneStore({ kv })

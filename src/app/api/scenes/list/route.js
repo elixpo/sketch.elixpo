@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server'
 import { getCloudflareBindings } from '@/lib/cloudflare'
 import { getPlanLimits, normalizePlanTier } from '@/lib/planLimits'
+import { resolveWorkspaceActor, unauthorized } from '@/lib/workspaceAuth'
 
 export const runtime = 'edge'
 
@@ -8,15 +9,17 @@ export async function GET(request) {
   try {
     const { DB } = getCloudflareBindings()
     const url = new URL(request.url)
-    const userId = url.searchParams.get('userId')
-    const guestId = url.searchParams.get('guestId')
-
-    if (!userId && !guestId) {
-      return NextResponse.json({ error: 'Missing userId or guestId' }, { status: 400 })
-    }
-
-    const identifier = userId || guestId
-    const ownerType = userId ? 'user' : 'guest'
+    // List only the caller's own workspaces: the verified user, or the guest
+    // whose secret matches. The query parameters can no longer pick a victim.
+    const actor = await resolveWorkspaceActor(request, url.searchParams.get('guestId'))
+    if (!actor) return unauthorized(NextResponse)
+    const userId = actor.type === 'user' ? actor.id : null
+    const identifier = actor.id
+    const ownerType = actor.type
+    // Guest workspaces saved before guest secrets existed (no hash) are
+    // claimed on the owner's next save and listed from then on; listing them
+    // earlier would expose their share tokens to anyone who knows the id.
+    const guestFilter = actor.type === 'guest' ? ' AND s.guest_secret_hash = ?' : ''
 
     const scenes = await DB.prepare(
       `SELECT s.id, s.session_id, s.workspace_name, s.created_at, s.updated_at,
@@ -31,9 +34,9 @@ export async function GET(request) {
        LEFT JOIN scene_permissions sp ON sp.scene_id = s.id
        LEFT JOIN workspace_template_instances wi ON wi.scene_id = s.id
        LEFT JOIN workspace_templates wt ON wt.id = wi.template_id
-       WHERE s.created_by = ? AND s.owner_type = ?
+       WHERE s.created_by = ? AND s.owner_type = ?${guestFilter}
        ORDER BY s.last_accessed_at DESC`
-    ).bind(identifier, ownerType).all()
+    ).bind(identifier, ownerType, ...(actor.type === 'guest' ? [actor.secretHash] : [])).all()
 
     let tier = 'guest'
     if (userId) {
