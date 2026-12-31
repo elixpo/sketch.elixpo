@@ -33,7 +33,7 @@ export class FileSceneStore {
   async write(scene) {
     const validation = validateScene(scene);
     if (!validation.valid) throw new Error(`Refusing to store invalid scene: ${validation.errors.join('; ')}`);
-    this.writeChain = this.writeChain.then(async () => {
+    const writePromise = this.writeChain.then(async () => {
       await mkdir(dirname(this.filePath), { recursive: true });
       const temporary = `${this.filePath}.${process.pid}.${crypto.randomUUID()}.tmp`;
       try {
@@ -54,7 +54,8 @@ export class FileSceneStore {
         throw error;
       }
     });
-    await this.writeChain;
+    this.writeChain = writePromise.catch(() => {});
+    await writePromise;
     return structuredClone(scene);
   }
 
