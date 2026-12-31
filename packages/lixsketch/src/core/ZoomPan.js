@@ -15,8 +15,11 @@ function updateZoomDisplay() {
 }
 
 function updateViewBox(anchorX = null, anchorY = null) {
-  const width = window.innerWidth;
-  const height = window.innerHeight;
+  const rect = typeof freehandCanvas?.getBoundingClientRect === 'function'
+    ? freehandCanvas.getBoundingClientRect()
+    : null;
+  const width = rect?.width || window.innerWidth;
+  const height = rect?.height || window.innerHeight;
   const scaledWidth = width / currentZoom;
   const scaledHeight = height / currentZoom;
 
