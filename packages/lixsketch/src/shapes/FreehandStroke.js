@@ -500,7 +500,7 @@ class FreehandStroke {
 
   isNearAnchor(x, y) {
     if (!this.isSelected) return null;
-    const buffer = 10;
+    const buffer = 10 / currentZoom;
     const anchorSize = 10 / currentZoom;
 
     // Account for pending move offset
@@ -543,11 +543,11 @@ class FreehandStroke {
         }
     }
     
-    // Check rotation anchor (this one stays in world coordinates)
+    // The circle rotates and translates with the stroke's SVG group.
     if (this.rotationAnchor) {
-        const rotationX = parseFloat(this.rotationAnchor.getAttribute('cx'));
-        const rotationY = parseFloat(this.rotationAnchor.getAttribute('cy'));
-        const distance = Math.sqrt(Math.pow(x - rotationX, 2) + Math.pow(y - rotationY, 2));
+        const rotationX = parseFloat(this.rotationAnchor.getAttribute('cx')) + ox;
+        const rotationY = parseFloat(this.rotationAnchor.getAttribute('cy')) + oy;
+        const distance = Math.hypot(localX - rotationX, localY - rotationY);
         if (distance <= anchorSize / 2 + buffer) {
             return { type: 'rotate' };
         }
