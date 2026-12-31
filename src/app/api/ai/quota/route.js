@@ -1,19 +1,14 @@
 import { NextResponse } from 'next/server'
 import { getCloudflareBindings } from '@/lib/cloudflare'
 import { checkAiQuota } from '@/lib/aiQuota'
+import { resolveAiQuotaIdentity } from '@/lib/aiQuotaIdentity'
 
 export const runtime = 'edge'
 
 export async function GET(request) {
   try {
     const { DB } = getCloudflareBindings()
-    const url = new URL(request.url)
-    const userId = url.searchParams.get('userId')
-    const guestId = url.searchParams.get('guestId')
-
-    if (!userId && !guestId) {
-      return NextResponse.json({ error: 'Missing userId or guestId' }, { status: 400 })
-    }
+    const { userId, guestId } = await resolveAiQuotaIdentity(request)
 
     if (!DB) {
       console.warn('[api/ai/quota] D1 binding missing. Returning default local quota.')

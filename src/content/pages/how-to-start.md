@@ -15,17 +15,17 @@ The toolbar sits on the left side of the canvas. Here are the tools available:
 - **Select** (V) — click to select, drag to multi-select, resize and rotate
 - **Pan** (H) — drag the canvas to move around
 - **Rectangle** (R) — draw rectangles with hand-drawn style
-- **Circle** (C) — draw circles and ellipses
+- **Circle** (O or 4) — draw circles and ellipses
 - **Line** (L) — draw straight or curved lines
 - **Arrow** (A) — draw arrows that snap to shapes
 - **Freehand** (P) — pressure-sensitive brush strokes
 - **Text** (T) — click to place text on the canvas
 - **Code** — insert syntax-highlighted code blocks
-- **Image** — drag an image onto the canvas or click to upload
-- **Icon** — search and insert from 5,000+ icons
-- **Frame** — group elements into named artboards
+- **Image** (9) — drag an image onto the canvas or click to upload
+- **Icon** (I) — search and insert from 5,000+ icons
+- **Frame** (F) — group elements into named artboards
 - **Eraser** (E) — brush over elements to delete them
-- **Laser** — temporary highlight for presentations
+- **Laser** (K) — temporary highlight for presentations
 
 ## Drawing Shapes
 
@@ -119,19 +119,23 @@ LixSketch is designed for keyboard-first workflows:
 - **V** — Select tool
 - **H** — Pan / Hand tool
 - **R** — Rectangle
-- **C** — Circle
+- **O or 4** — Circle
 - **L** — Line
 - **A** — Arrow
 - **P** — Pencil / Freehand
 - **T** — Text
+- **I** — Icon
+- **F** — Frame
 - **E** — Eraser
+- **K** — Laser
 - **Ctrl+Z** — Undo
 - **Ctrl+Shift+Z** — Redo
 - **Ctrl+C / Ctrl+V** — Copy / Paste
 - **Ctrl+A** — Select all
 - **Delete / Backspace** — Delete selected
 - **Ctrl+D** — Duplicate
-- **Scroll wheel** — Zoom in/out
+- **Ctrl + scroll wheel** — Zoom in/out
+- **Scroll wheel** — Pan the canvas
 - **Space + drag** — Pan
 
 ## Sharing a Canvas
@@ -208,4 +212,6 @@ The diagram renders instantly on your canvas, and you can move, resize, and edit
 - **Hold Shift** while drawing to constrain proportions
 - **Right-click** for context menu options
 - Use **frames** to organize complex diagrams into sections
-- **Zoom to fit** with Ctrl+Shift+0
+- **Reset zoom** with Ctrl+0
+- **Zoom to fit** with Shift+1
+- **Zoom to selection** with Shift+2
