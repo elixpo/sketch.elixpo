@@ -97,6 +97,37 @@ const NON_TEXT_INPUT_TYPES = new Set([
     'radio', 'range', 'reset', 'submit',
 ]);
 
+const CONTROL_SELECTOR = 'button, a[href], summary, [role="button"], [role="menuitem"], [role="tab"], [role="switch"], [role="checkbox"], [role="radio"], [role="option"]';
+
+// The control that got focus from a mouse or touch press, if any. The browser's
+// `:focus-visible` cannot tell: Chrome turns it on at the next key press.
+let pointerControl = null;
+
+const controlOf = (target) => (typeof target?.closest === 'function' ? target.closest(CONTROL_SELECTOR) : null);
+
+/** Track how controls get focus. Returns a cleanup function. */
+export function trackPointerFocus() {
+    const onPointerDown = (e) => { pointerControl = controlOf(e.target); };
+    const onKeyDown = (e) => { if (e.key === 'Tab') pointerControl = null; };
+    document.addEventListener('pointerdown', onPointerDown, true);
+    document.addEventListener('keydown', onKeyDown, true);
+    return () => {
+        document.removeEventListener('pointerdown', onPointerDown, true);
+        document.removeEventListener('keydown', onKeyDown, true);
+        pointerControl = null;
+    };
+}
+
+/**
+ * True when Space should activate the focused control. A toolbar button that
+ * was only clicked does not count, so holding Space still pans after picking
+ * a tool.
+ */
+export function isKeyboardFocusedControl(target) {
+    const control = controlOf(target);
+    return !!control && control !== pointerControl;
+}
+
 export function isTypingTarget(target) {
     if (!target) return false;
     const tag = (target.tagName || '').toLowerCase();
@@ -368,7 +399,7 @@ export function installEngineShortcuts(engine, options = {}) {
 
     function handleSpaceDown(e) {
         if (e.code !== 'Space' || spaceHeld) return;
-        if (isTypingTarget(e.target)) return;
+        if (isTypingTarget(e.target) || isKeyboardFocusedControl(e.target)) return;
         if (isBlockingModalOpen()) return;
         if (skipWhen && skipWhen(e)) return;
         e.preventDefault();
@@ -406,6 +437,7 @@ export function installEngineShortcuts(engine, options = {}) {
         if (e.ctrlKey || e.metaKey) e.preventDefault();
     }
 
+    const stopTrackingPointerFocus = trackPointerFocus();
     document.addEventListener('keydown', handleKeyDown);
     document.addEventListener('keydown', handleSpaceDown);
     document.addEventListener('keyup', handleKeyUp);
@@ -413,6 +445,7 @@ export function installEngineShortcuts(engine, options = {}) {
     window.addEventListener('blur', handleWindowBlur);
 
     return function uninstall() {
+        stopTrackingPointerFocus();
         document.removeEventListener('keydown', handleKeyDown);
         document.removeEventListener('keydown', handleSpaceDown);
         document.removeEventListener('keyup', handleKeyUp);
