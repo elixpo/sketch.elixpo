@@ -106,6 +106,7 @@ vi.mock('../../src/shapes/Frame.js', () => ({
       if (!this.containedShapes.includes(shape)) this.containedShapes.push(shape)
       shape.parentFrame = this
       this.clipGroup.appendChild(shape.group || shape.element)
+      if (shape.shapeName === 'frame') this.clipGroup.appendChild(shape.clipGroup)
     }
     draw() {}
     updateClipPath() {}
@@ -250,6 +251,66 @@ describe('SceneSerializer', () => {
       cloudinaryId: 'asset-1',
       storageProvider: 'personal_cloudinary',
     })
+  })
+
+  it('restores SVG stacking for interleaved top-level frames and shapes after reload', () => {
+    const rectangle = shapeID => ({ type: 'rectangle', shapeID, x: 0, y: 0, width: 100, height: 100, options: {} })
+    const frame = (shapeID, containedShapeIDs = []) => ({
+      type: 'frame', shapeID, x: 50, y: 50, width: 200, height: 200,
+      fillStyle: 'solid', fillColor: '#ffffff', containedShapeIDs, options: {},
+    })
+    const scene = {
+      format: 'lixsketch', version: 1, name: 'Stacking', shapes: [
+        rectangle('back'), frame('first', ['child']), rectangle('middle'),
+        rectangle('child'), frame('second'), rectangle('front'),
+      ],
+    }
+    const defs = makeNode('defs')
+    const grid = makeNode('rect')
+    window.svg.appendChild(defs)
+    window.svg.appendChild(grid)
+
+    const expectStacking = () => {
+      const [back, first, middle, child, second, front] = window.shapes
+      expect(window.shapes.map(shape => shape.shapeID)).toEqual(scene.shapes.map(shape => shape.shapeID))
+      expect(window.svg.children).toEqual([
+        defs, grid, back.group, first.group, first.clipGroup,
+        middle.group, second.group, second.clipGroup, front.group,
+      ])
+      expect(first.clipGroup.children).toEqual([child.group])
+      expect(child.parentFrame).toBe(first)
+    }
+
+    expect(serializer.loadScene(scene)).toBe(true)
+    expectStacking()
+    expect(serializer.loadScene(serializer.saveScene('Stacking'))).toBe(true)
+    expectStacking()
+  })
+
+  it.each([true, false])('restores sibling order within nested frames (parent first: %s)', parentFirst => {
+    const rectangle = shapeID => ({ type: 'rectangle', shapeID, x: 10, y: 10, width: 50, height: 50, options: {} })
+    const frame = (shapeID, containedShapeIDs) => ({
+      type: 'frame', shapeID, x: 0, y: 0, width: 200, height: 200, containedShapeIDs, options: {},
+    })
+    const outer = frame('outer', ['after', 'inner', 'before'])
+    const inner = frame('inner', ['inner-front', 'inner-back'])
+    const scene = {
+      format: 'lixsketch', version: 1, name: 'Nested stacking', shapes: [
+        ...(parentFirst ? [outer] : []), rectangle('before'), inner,
+        rectangle('inner-back'), rectangle('after'), rectangle('inner-front'),
+        ...(!parentFirst ? [outer] : []),
+      ],
+    }
+
+    expect(serializer.loadScene(scene)).toBe(true)
+    const byId = Object.fromEntries(window.shapes.map(shape => [shape.shapeID, shape]))
+    expect(window.svg.children).toEqual([byId.outer.group, byId.outer.clipGroup])
+    expect(byId.outer.clipGroup.children).toEqual([
+      byId.before.group, byId.inner.group, byId.inner.clipGroup, byId.after.group,
+    ])
+    expect(byId.inner.clipGroup.children).toEqual([byId['inner-back'].group, byId['inner-front'].group])
+    expect(byId.inner.parentFrame).toBe(byId.outer)
+    expect(byId['inner-front'].parentFrame).toBe(byId.inner)
   })
 
   it('round-trips opacity and round edges, omitting defaults', () => {
