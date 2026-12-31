@@ -1,6 +1,7 @@
 /* eslint-disable */
 
 import { multiSelection } from '../core/Selection.js';
+import { boundsPoints, pointInPolygon } from './lassoGeometry.js';
 
 const MAX_POINTS = 192;
 const MIN_SAMPLE_PX = 4;
@@ -14,31 +15,12 @@ function coords(e) {
     return { x: vb.x + ((e.clientX - rect.left) / rect.width) * vb.width, y: vb.y + ((e.clientY - rect.top) / rect.height) * vb.height };
 }
 
-function pointInPolygon(point, polygon) {
-    let inside = false;
-    for (let i = 0, j = polygon.length - 1; i < polygon.length; j = i++) {
-        const a = polygon[i], b = polygon[j];
-        if (((a.y > point.y) !== (b.y > point.y)) && point.x < ((b.x - a.x) * (point.y - a.y)) / ((b.y - a.y) || Number.EPSILON) + a.x) inside = !inside;
+function getBox(shape) {
+    try {
+        return shape.group?.getBBox?.();
+    } catch {
+        return undefined;
     }
-    return inside;
-}
-
-function boundsPoints(shape) {
-    if ((shape.shapeName === 'line' || shape.shapeName === 'arrow') && shape.startPoint && shape.endPoint) return [shape.startPoint, shape.endPoint];
-    if (shape.shapeName === 'freehandStroke' && Array.isArray(shape.points)) {
-        const step = Math.max(1, Math.ceil(shape.points.length / 16));
-        return shape.points.filter((_, i) => i % step === 0).map((p) => ({ x: p[0], y: p[1] }));
-    }
-    let x = shape.x || 0, y = shape.y || 0, width = shape.width || 0, height = shape.height || 0;
-    if (shape.shapeName === 'circle') { x = shape.x - shape.rx; y = shape.y - shape.ry; width = shape.rx * 2; height = shape.ry * 2; }
-    if ((!width || !height) && shape.group?.getBBox) {
-        try { const box = shape.group.getBBox(); x = box.x; y = box.y; width = box.width; height = box.height; } catch {}
-    }
-    const raw = [{ x, y }, { x: x + width, y }, { x: x + width, y: y + height }, { x, y: y + height }, { x: x + width / 2, y: y + height / 2 }];
-    const rotation = Number(shape.rotation) || 0;
-    if (!rotation) return raw;
-    const cx = x + width / 2, cy = y + height / 2, angle = rotation * Math.PI / 180;
-    return raw.map((p) => ({ x: cx + (p.x - cx) * Math.cos(angle) - (p.y - cy) * Math.sin(angle), y: cy + (p.x - cx) * Math.sin(angle) + (p.y - cy) * Math.cos(angle) }));
 }
 
 function cleanup() {
@@ -70,13 +52,18 @@ export function handleLassoUp() {
     // lasso result so the newly selected shapes survive the tool transition.
     window.__sketchStoreApi?.setActiveTool('select', { afterDraw: true });
     if (polygon.length >= 3 && Array.isArray(window.shapes)) {
-        const selected = window.shapes.filter((shape) => boundsPoints(shape).every((p) => pointInPolygon(p, polygon)));
+        const selected = window.shapes.filter((shape) => boundsPoints(shape, getBox).every((p) => pointInPolygon(p, polygon)));
         const filtered = selected.filter((shape) => !shape.parentFrame || !selected.includes(shape.parentFrame));
+        window.currentShape = filtered.length === 1 ? filtered[0] : null;
+        // Stroke anchors live inside the rotated SVG group, so they follow the ink.
+        if (window.currentShape?.shapeName === 'freehandStroke') {
+            window.currentShape.selectStroke();
+            return;
+        }
         // Apply the batch once; addShape() rebuilds controls per item and becomes
         // unnecessarily quadratic for a large lasso selection.
         filtered.forEach((shape) => { multiSelection.selectedShapes.add(shape); shape.isSelected = true; });
         if (filtered.length) multiSelection.updateControls();
-        window.currentShape = filtered.length === 1 ? filtered[0] : null;
     }
 }
 
