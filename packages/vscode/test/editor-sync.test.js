@@ -286,9 +286,13 @@ function createWebviewHarness() {
     const loadCalls = [];
     const activeToolCalls = [];
     let currentShapes = [{ type: 'rectangle', shapeID: 'r1' }];
+    let undoCalls = 0;
+    let redoCalls = 0;
 
     const engine = {
         async init() {},
+        undo() { undoCalls += 1; },
+        redo() { redoCalls += 1; },
         setActiveTool(tool) {
             activeToolCalls.push(tool);
         },
@@ -364,6 +368,10 @@ function createWebviewHarness() {
 
     vm.runInNewContext(webviewSource, context);
 
+    function dispatchKeydown(event) {
+        for (const cb of docListeners.keydown || []) cb(event);
+    }
+
     return {
         postedMessages,
         saveDotClasses,
@@ -396,6 +404,9 @@ function createWebviewHarness() {
             }
         },
         getShapes: () => currentShapes,
+        dispatchKeydown,
+        getUndoCalls: () => undoCalls,
+        getRedoCalls: () => redoCalls,
     };
 }
 
@@ -446,4 +457,29 @@ test('webview Ctrl+S cancels pending auto-save so document stays clean', async (
         h.postedMessages.filter((m) => m.type === 'update').length,
         0
     );
+});
+
+test('webview delegates undo and redo shortcuts to the core engine handler', async () => {
+    const h = createWebviewHarness();
+    await new Promise((resolve) => setImmediate(resolve));
+
+    const events = [
+        { key: 'z' },
+        { key: 'Z', shiftKey: true },
+        { key: 'y' },
+    ].map((overrides) => ({
+        ctrlKey: true,
+        metaKey: false,
+        shiftKey: false,
+        target: { tagName: 'DIV', isContentEditable: false },
+        defaultPrevented: false,
+        preventDefault() { this.defaultPrevented = true; },
+        ...overrides,
+    }));
+
+    for (const keyEvent of events) h.dispatchKeydown(keyEvent);
+
+    assert.equal(h.getUndoCalls(), 0);
+    assert.equal(h.getRedoCalls(), 0);
+    assert.equal(events.some((keyEvent) => keyEvent.defaultPrevented), false);
 });

@@ -52,19 +52,20 @@ export async function POST(request) {
     ).bind(sessionId).first()
 
     if (existing) {
-      // Update existing workspace — no payload limit bypass; size validated above
+      // Update existing workspace — no payload limit bypass; size validated above.
+      // Ownership follows created_by, not whoever is saving.
       const expectedRevision = Number(body.expectedRevision)
       const conditional = Number.isInteger(expectedRevision) && expectedRevision >= 0
       const update = await DB.prepare(
         `UPDATE scenes SET encrypted_data = ?, workspace_name = ?, updated_at = datetime('now'),
-         last_accessed_at = datetime('now'), size_bytes = ?, owner_type = ?,
+         last_accessed_at = datetime('now'), size_bytes = ?,
+         owner_type = CASE WHEN created_by IS NULL OR created_by LIKE 'guest-%' THEN 'guest' ELSE 'user' END,
          agent_revision = agent_revision + 1
          WHERE id = ?${conditional ? ' AND agent_revision = ?' : ''}`
       ).bind(
         encryptedData,
         workspaceName,
         sizeBytes,
-        ownerType,
         existing.id,
         ...(conditional ? [expectedRevision] : [])
       ).run()
