@@ -230,6 +230,183 @@ describe('ScenePersistence', () => {
         expect((await pending).stale).toBe(true)
     })
 
+    it('prevents an older same-key async write paused on asset lookup from overwriting a newer snapshot', async () => {
+        const base = persistence.createMemoryKV()
+        const sceneWrites = []
+        let releaseAssetLookup
+        let paused = false
+        let assetLookupStarted
+        const assetLookupPromise = new Promise((resolve) => { assetLookupStarted = resolve })
+        const kv = {
+            async get(k) {
+                if (!paused && k.startsWith('asset:')) {
+                    paused = true
+                    assetLookupStarted()
+                    await new Promise((resolve) => { releaseAssetLookup = resolve })
+                }
+                return base.get(k)
+            },
+            async set(k, v) {
+                if (k.startsWith('scene:')) sceneWrites.push({ k, json: v.json })
+                return base.set(k, v)
+            },
+            delete: (k) => base.delete(k),
+            keys: () => base.keys(),
+        }
+        const store = persistence.createAsyncSceneStore({ kv })
+        const older = { ...buildSyntheticScene({ total: 2, inlineImages: 1, inlineImageBytes: 2000 }), name: 'older' }
+        const newer = { ...buildSyntheticScene({ total: 1, inlineImages: 0 }), name: 'newer' }
+
+        const olderWrite = store.write('a', older)
+        await assetLookupPromise
+        const newerResult = await store.write('a', newer)
+        const writesBeforeResume = sceneWrites.length
+        releaseAssetLookup()
+        const olderResult = await olderWrite
+
+        expect(newerResult.stale).toBe(false)
+        expect(olderResult.stale).toBe(true)
+        expect(sceneWrites.length).toBe(writesBeforeResume)
+        expect((await store.read('a')).scene).toEqual(newer)
+        expect((await store.write('a', { ...newer, createdAt: 'later' })).skipped).toBe(true)
+    })
+
+    it('prevents an older same-key async write paused in kv.set from replacing a newer snapshot', async () => {
+        const base = persistence.createMemoryKV()
+        let releaseFirstSet
+        let paused = false
+        let firstSetStarted
+        const firstSetPromise = new Promise((resolve) => { firstSetStarted = resolve })
+        const kv = {
+            get: (k) => base.get(k),
+            async set(k, v) {
+                if (!paused && k === 'scene:a') {
+                    paused = true
+                    firstSetStarted()
+                    await new Promise((resolve) => { releaseFirstSet = resolve })
+                }
+                return base.set(k, v)
+            },
+            delete: (k) => base.delete(k),
+            keys: () => base.keys(),
+        }
+        const store = persistence.createAsyncSceneStore({ kv })
+        const older = { ...buildSyntheticScene({ total: 1, inlineImages: 0 }), name: 'older' }
+        const newer = { ...buildSyntheticScene({ total: 2, inlineImages: 0 }), name: 'newer' }
+
+        const olderWrite = store.write('a', older)
+        await firstSetPromise
+        const newerWrite = store.write('a', newer)
+        releaseFirstSet()
+        const [olderResult, newerResult] = await Promise.all([olderWrite, newerWrite])
+
+        expect(olderResult.stale).toBe(true)
+        expect(newerResult.stale).toBe(false)
+        expect((await store.read('a')).scene).toEqual(newer)
+    })
+
+    it('does not let an in-flight write overwrite a revert to the previously committed snapshot', async () => {
+        const base = persistence.createMemoryKV()
+        let releaseAssetLookup
+        let paused = false
+        let assetLookupStarted
+        const assetLookupPromise = new Promise((resolve) => { assetLookupStarted = resolve })
+        const kv = {
+            async get(k) {
+                if (!paused && k.startsWith('asset:')) {
+                    paused = true
+                    assetLookupStarted()
+                    await new Promise((resolve) => { releaseAssetLookup = resolve })
+                }
+                return base.get(k)
+            },
+            set: (k, v) => base.set(k, v),
+            delete: (k) => base.delete(k),
+            keys: () => base.keys(),
+        }
+        const store = persistence.createAsyncSceneStore({ kv })
+        const sceneA = { ...buildSyntheticScene({ total: 1, inlineImages: 0 }), name: 'scene-a' }
+        const sceneB = { ...buildSyntheticScene({ total: 2, inlineImages: 1, inlineImageBytes: 2000 }), name: 'scene-b' }
+
+        await store.write('a', sceneA)
+        const pendingB = store.write('a', sceneB)
+        await assetLookupPromise
+        const revertResult = await store.write('a', sceneA)
+        releaseAssetLookup()
+        const resultB = await pendingB
+
+        expect(revertResult.stale).toBe(false)
+        expect(resultB.stale).toBe(true)
+        expect((await store.read('a')).scene).toEqual(sceneA)
+    })
+
+    it('does not mark overlapping writes to different keys as stale', async () => {
+        const base = persistence.createMemoryKV()
+        let releaseAssetLookup
+        let paused = false
+        let assetLookupStarted
+        const assetLookupPromise = new Promise((resolve) => { assetLookupStarted = resolve })
+        const kv = {
+            async get(k) {
+                if (!paused && k.startsWith('asset:')) {
+                    paused = true
+                    assetLookupStarted()
+                    await new Promise((resolve) => { releaseAssetLookup = resolve })
+                }
+                return base.get(k)
+            },
+            set: (k, v) => base.set(k, v),
+            delete: (k) => base.delete(k),
+            keys: () => base.keys(),
+        }
+        const store = persistence.createAsyncSceneStore({ kv })
+        const sceneA = { ...buildSyntheticScene({ total: 1, inlineImages: 1, inlineImageBytes: 2000 }), name: 'scene-a' }
+        const sceneB = { ...buildSyntheticScene({ total: 2, inlineImages: 0 }), name: 'scene-b' }
+
+        const writeA = store.write('a', sceneA)
+        await assetLookupPromise
+        const resultB = await store.write('b', sceneB)
+        releaseAssetLookup()
+        const resultA = await writeA
+
+        expect(resultA.stale).toBe(false)
+        expect(resultB.stale).toBe(false)
+        expect((await store.read('a')).scene).toEqual(sceneA)
+        expect((await store.read('b')).scene).toEqual(sceneB)
+    })
+
+    it('invalidates an in-flight write when remove(key) runs', async () => {
+        const base = persistence.createMemoryKV()
+        let releaseAssetLookup
+        let paused = false
+        let assetLookupStarted
+        const assetLookupPromise = new Promise((resolve) => { assetLookupStarted = resolve })
+        const kv = {
+            async get(k) {
+                if (!paused && k.startsWith('asset:')) {
+                    paused = true
+                    assetLookupStarted()
+                    await new Promise((resolve) => { releaseAssetLookup = resolve })
+                }
+                return base.get(k)
+            },
+            set: (k, v) => base.set(k, v),
+            delete: (k) => base.delete(k),
+            keys: () => base.keys(),
+        }
+        const store = persistence.createAsyncSceneStore({ kv })
+        const scene = { ...buildSyntheticScene({ total: 1, inlineImages: 1, inlineImageBytes: 2000 }), name: 'pending' }
+
+        const pendingWrite = store.write('a', scene)
+        await assetLookupPromise
+        await store.remove('a')
+        releaseAssetLookup()
+        const result = await pendingWrite
+
+        expect(result.stale).toBe(true)
+        expect(await store.read('a')).toBeNull()
+    })
+
     it('dirty tracker only reports changes made after the saved version', () => {
         const tracker = persistence.createDirtyTracker()
         expect(tracker.isDirty()).toBe(false)
