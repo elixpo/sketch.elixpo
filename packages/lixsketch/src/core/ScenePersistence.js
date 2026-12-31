@@ -393,7 +393,12 @@ export function createAsyncSceneStore({ kv, assetMinLength = DEFAULT_ASSET_MIN_L
             const referenced = new Set();
             for (const k of keys) {
                 if (!k.startsWith('scene:')) continue;
-                if (!keep.has(k)) { await kv.delete(k); continue; } // eslint-disable-line no-await-in-loop
+                if (!keep.has(k)) {
+                    await kv.delete(k); // eslint-disable-line no-await-in-loop
+                    // A later save must recreate the deleted record, even if unchanged.
+                    lastJSON.delete(k.slice('scene:'.length));
+                    continue;
+                }
                 const record = await kv.get(k); // eslint-disable-line no-await-in-loop
                 try { for (const id of collectAssetRefs(JSON.parse(record.json))) referenced.add(id); } catch {}
             }
