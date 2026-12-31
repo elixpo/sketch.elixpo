@@ -165,6 +165,9 @@ export function applyScenePatch(sceneInput, operations, { expectedRevision, dryR
     } else if (operation.op === 'translate') {
       const ids = new Set(operation.shapeIDs || []), dx = finite(operation.dx), dy = finite(operation.dy);
       if (!ids.size) throw new Error('translate requires shapeIDs');
+      const existingIds = new Set(scene.shapes.map((shape) => shape.shapeID));
+      const missingId = [...ids].find((id) => !existingIds.has(id));
+      if (missingId !== undefined) throw new Error(`Shape "${missingId}" was not found`);
       scene.shapes = scene.shapes.map((shape) => ids.has(shape.shapeID) ? translateShape(shape, dx, dy) : shape);
       ids.forEach((id) => changedIds.add(id));
     } else if (operation.op === 'rename_canvas') {
