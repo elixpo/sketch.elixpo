@@ -802,8 +802,12 @@ export function loadScene(sceneData, options = {}) {
         window.currentViewBox = { ...vb };
         svgEl.setAttribute('viewBox', `${vb.x} ${vb.y} ${vb.width} ${vb.height}`);
     }
-    if (sceneData.zoom && !options.preserveViewport) {
+    if (typeof sceneData.zoom === 'number' && Number.isFinite(sceneData.zoom) && sceneData.zoom > 0 && !options.preserveViewport) {
         window.currentZoom = sceneData.zoom;
+        if (window.zoomPercentSpan) {
+            window.zoomPercentSpan.innerText = `${Math.round(sceneData.zoom * 100)}%`;
+        }
+        window.__sketchStoreApi?.setZoom?.(sceneData.zoom);
     }
 
     console.log(`[SceneSerializer] Loaded ${window.shapes.length} shapes from "${sceneData.name}"`);
