@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import useUIStore from '@/store/useUIStore'
 import useSketchStore from '@/store/useSketchStore'
 import useAuthStore, { WORKER_URL } from '@/store/useAuthStore'
@@ -40,9 +40,16 @@ function getClientId() {
 let _pendingBlocks = null
 let _dirty = false
 let _lastSeenUpdatedAt = null              // server timestamp of last successful sync
+let _conflict = null                       // server timestamp of a newer version from another tab/device
+let _onConflictChange = null
 let _localWriteTimer = null
 let _cloudDebounceTimer = null
 const _dbSaveTimestamps = []
+
+function setConflict(value) {
+  _conflict = value
+  _onConflictChange?.(value)
+}
 
 export function discardPendingDocChanges() {
   if (_localWriteTimer) clearTimeout(_localWriteTimer)
@@ -51,6 +58,7 @@ export function discardPendingDocChanges() {
   _cloudDebounceTimer = null
   _pendingBlocks = null
   _dirty = false
+  setConflict(null)
 }
 
 function isRateLimited() {
@@ -72,6 +80,14 @@ function callerIdFromState() {
     'anonymous'
 }
 
+function writeMeta() {
+  localStorage.setItem(metaKey(), JSON.stringify({
+    lastSeenUpdatedAt: _lastSeenUpdatedAt,
+    clientId: getClientId(),
+    unsynced: _dirty,
+  }))
+}
+
 function writeLocalNow() {
   if (!_pendingBlocks || typeof window === 'undefined') return
   try {
@@ -79,10 +95,7 @@ function writeLocalNow() {
       blocks: _pendingBlocks,
       savedAt: Date.now(),
     }))
-    localStorage.setItem(metaKey(), JSON.stringify({
-      lastSeenUpdatedAt: _lastSeenUpdatedAt,
-      clientId: getClientId(),
-    }))
+    writeMeta()
   } catch {}
 }
 
@@ -113,6 +126,8 @@ export function triggerDocSync(blocks) {
  */
 async function syncToCloud() {
   if (!WORKER_URL || !_dirty || !_pendingBlocks) return false
+  // The user has to pick a version first; saving now would overwrite the other one.
+  if (_conflict) return false
   if (isRateLimited()) {
     console.log('[DocAutoSave] rate limited, skipping')
     return false
@@ -158,6 +173,9 @@ async function syncToCloud() {
       if (data.updatedAt) _lastSeenUpdatedAt = data.updatedAt
       // Only clear dirty flag if no further edits arrived during the request.
       if (_pendingBlocks === blocksAtSyncStart) _dirty = false
+      if (getSessionID() === sessionId) {
+        try { writeMeta() } catch {}
+      }
       recordDbSave()
       return true
     }
@@ -165,8 +183,8 @@ async function syncToCloud() {
     if (res.status === 409) {
       const data = await res.json().catch(() => ({}))
       console.warn('[DocAutoSave] conflict — another client wrote a newer version', data)
-      _lastSeenUpdatedAt = data.serverUpdatedAt || _lastSeenUpdatedAt
-      // Don't clear dirty — operator decides whether to overwrite.
+      // Keep _lastSeenUpdatedAt as it is, so a reload still detects the conflict.
+      setConflict(data.serverUpdatedAt || true)
       return false
     }
 
@@ -201,6 +219,35 @@ export async function triggerDocCloudSync() {
   return syncToCloud()
 }
 
+async function fetchCloudDoc(sessionId) {
+  const res = await fetch(`${WORKER_URL}/api/canvas-docs/load?sessionId=${sessionId}&callerId=${encodeURIComponent(callerIdFromState())}`)
+  return res.ok ? { ok: true, status: res.status, data: await res.json() } : { ok: false, status: res.status }
+}
+
+/** Conflict choice: save this tab's version over the newer cloud version. */
+export async function keepLocalDocVersion() {
+  if (!_conflict) return false
+  _lastSeenUpdatedAt = typeof _conflict === 'string' ? _conflict : null
+  setConflict(null)
+  return syncToCloud()
+}
+
+/** Conflict choice: drop this tab's version. Returns the cloud blocks. */
+export async function loadCloudDocVersion() {
+  const sessionId = getSessionID()
+  const { ok, status, data } = await fetchCloudDoc(sessionId)
+  if (!ok || !data.encryptedData) throw new Error(`Could not load the cloud doc (${status})`)
+  const blocks = JSON.parse(await decrypt(
+    data.encryptedData,
+    useUIStore.getState().loadEncryptionKeyForSession?.(sessionId),
+  ))
+  discardPendingDocChanges()
+  _pendingBlocks = blocks
+  _lastSeenUpdatedAt = data.updatedAt || null
+  writeLocalNow()
+  return blocks
+}
+
 export async function persistLayoutMode(layoutMode) {
   if (!WORKER_URL) return
   try {
@@ -215,7 +262,8 @@ export async function persistLayoutMode(layoutMode) {
 }
 
 /**
- * Hydrates the editor: cloud → localStorage → empty.
+ * Hydrates the editor: cloud → localStorage → empty. Local edits that never
+ * reached the cloud win over the cloud copy.
  * Holds the editor mount until hydrated so we never submit a default
  * empty doc to a session that already has saved content.
  */
@@ -223,6 +271,13 @@ export default function useDocAutoSave(active) {
   const setLayoutMode = useSketchStore((s) => s.setLayoutMode)
   const [initialContent, setInitialContent] = useState(undefined)
   const [ready, setReady] = useState(false)
+  const [conflict, setConflictState] = useState(null)
+  const [contentVersion, setContentVersion] = useState(0)
+
+  useEffect(() => {
+    _onConflictChange = setConflictState
+    return () => { if (_onConflictChange === setConflictState) _onConflictChange = null }
+  }, [])
 
   // Hydrate once on first activation.
   useEffect(() => {
@@ -231,36 +286,40 @@ export default function useDocAutoSave(active) {
 
     const hydrate = async () => {
       const sessionId = getSessionID()
+      let localBlocks = null
+      let meta = null
+      setConflict(null)
 
       // 1. Local first (instant if present).
       try {
         const raw = localStorage.getItem(localKey())
-        const meta = localStorage.getItem(metaKey())
+        const rawMeta = localStorage.getItem(metaKey())
         if (raw) {
-          const parsed = JSON.parse(raw)
-          if (parsed?.blocks && !cancelled) setInitialContent(parsed.blocks)
+          localBlocks = JSON.parse(raw)?.blocks || null
+          if (localBlocks && !cancelled) setInitialContent(localBlocks)
         }
-        if (meta) {
-          const m = JSON.parse(meta)
-          if (m?.lastSeenUpdatedAt) _lastSeenUpdatedAt = m.lastSeenUpdatedAt
+        if (rawMeta) {
+          meta = JSON.parse(rawMeta)
+          if (meta?.lastSeenUpdatedAt) _lastSeenUpdatedAt = meta.lastSeenUpdatedAt
         }
       } catch {}
+      let keepLocal = Boolean(localBlocks && meta?.unsynced)
 
       // 2. Cloud (authoritative). Pass callerId so the worker can auth.
       if (WORKER_URL && sessionId) {
         try {
-          const url = `${WORKER_URL}/api/canvas-docs/load?sessionId=${sessionId}&callerId=${encodeURIComponent(callerIdFromState())}`
-          const res = await fetch(url)
-          if (res.ok) {
-            const data = await res.json()
+          const { ok, status, data } = await fetchCloudDoc(sessionId)
+          if (ok) {
             if (data.layoutMode) {
               const current = useSketchStore.getState().layoutMode
               if (current === 'canvas' && data.layoutMode !== 'canvas') {
                 setLayoutMode(data.layoutMode)
               }
             }
-            if (data.updatedAt) _lastSeenUpdatedAt = data.updatedAt
-            if (data.encryptedData) {
+            if (data.updatedAt && !keepLocal) _lastSeenUpdatedAt = data.updatedAt
+            // Nothing to compare when the cloud has not changed since our last sync.
+            const cloudUnchanged = keepLocal && data.updatedAt === meta.lastSeenUpdatedAt
+            if (data.encryptedData && !cloudUnchanged) {
               // Wait up to ~10s for the scene's per-session key to appear.
               // Scene autosave loads it during its own hydration pass; we
               // must NOT mount the editor with empty content until then,
@@ -275,9 +334,16 @@ export default function useDocAutoSave(active) {
                 try {
                   const decrypted = await decrypt(data.encryptedData, encKey)
                   const blocks = JSON.parse(decrypted)
-                  if (!cancelled) setInitialContent(blocks)
+                  if (keepLocal && decrypted === JSON.stringify(localBlocks)) {
+                    // Our last save arrived, but the page closed before the reply.
+                    keepLocal = false
+                    _lastSeenUpdatedAt = data.updatedAt
+                  }
+                  if (keepLocal) setConflict(data.updatedAt || true)
+                  else if (!cancelled) setInitialContent(blocks)
                 } catch (err) {
                   console.warn('[DocAutoSave] decrypt failed:', err)
+                  if (keepLocal) setConflict(data.updatedAt || true)
                 }
               } else {
                 // Key never showed up. Don't replace whatever localStorage
@@ -287,15 +353,21 @@ export default function useDocAutoSave(active) {
                 return
               }
             }
-          } else if (res.status !== 404) {
-            console.warn('[DocAutoSave] cloud load failed:', res.status)
+          } else if (status !== 404) {
+            console.warn('[DocAutoSave] cloud load failed:', status)
           }
         } catch (err) {
           console.warn('[DocAutoSave] cloud fetch error:', err)
         }
       }
 
-      if (!cancelled) setReady(true)
+      if (cancelled) return
+      if (keepLocal) {
+        _pendingBlocks = localBlocks
+        _dirty = true
+        syncToCloud().catch(() => {})
+      }
+      setReady(true)
     }
 
     hydrate()
@@ -331,5 +403,11 @@ export default function useDocAutoSave(active) {
     }
   }, [active])
 
-  return { initialContent, ready }
+  const loadCloudVersion = useCallback(async () => {
+    setInitialContent(await loadCloudDocVersion())
+    // The editor reads initialContent only on mount.
+    setContentVersion((version) => version + 1)
+  }, [])
+
+  return { initialContent, ready, conflict, contentVersion, loadCloudVersion }
 }

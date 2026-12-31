@@ -367,8 +367,15 @@ class SketchEngine {
                 parse: lixScript.parseLixScript || (() => null),
                 execute: lixScript.executeLixScript || (lixScript.parseLixScript ? (code) => {
                     const parsed = lixScript.parseLixScript(code);
-                    if (parsed && lixScript.resolveShapeRefs) lixScript.resolveShapeRefs(parsed);
-                    return parsed;
+                    if (parsed?.errors?.length) {
+                        return { success: false, shapesCreated: 0, errors: parsed.errors };
+                    }
+                    if (lixScript.renderLixScript) return lixScript.renderLixScript(parsed);
+                    return {
+                        success: false,
+                        shapesCreated: 0,
+                        errors: [{ line: 0, message: 'LixScript renderer is not available' }],
+                    };
                 } : (() => null)),
             };
 
