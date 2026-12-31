@@ -289,27 +289,75 @@ export function createLocalSceneStore({
 export function createAsyncSceneStore({ kv, assetMinLength = DEFAULT_ASSET_MIN_LENGTH, now = () => Date.now() } = {}) {
     const lastJSON = new Map();
     const knownAssets = new Set();
+    const keyGenerations = new Map();
+    const keyLocks = new Map();
+    const inFlightWrites = new Map();
     let generation = 0;
+    let globalGeneration = 0;
+
+    const isStale = (key, myGeneration) =>
+        myGeneration < globalGeneration || keyGenerations.get(key) !== myGeneration;
+    const staleResult = (json, myGeneration) =>
+        ({ skipped: false, bytes: 0, json, savedAt: 0, generation: myGeneration, stale: true });
+    const withKeyLock = (key, fn) => {
+        const prev = keyLocks.get(key);
+        const run = prev ? prev.then(fn, fn) : (async () => fn())();
+        const tail = run.then(() => {}, () => {});
+        keyLocks.set(key, tail);
+        tail.finally(() => {
+            if (keyLocks.get(key) === tail) keyLocks.delete(key);
+        });
+        return run;
+    };
 
     return {
         get generation() { return generation; },
-        bumpGeneration() { generation += 1; return generation; },
+        bumpGeneration() {
+            generation += 1;
+            globalGeneration = generation;
+            return generation;
+        },
         async write(key, scene, json = JSON.stringify(scene)) {
             const comparable = comparableSceneJSON(json);
-            if (lastJSON.get(key) === comparable) return { skipped: true, bytes: 0, json, generation };
-            const myGeneration = ++generation;
-            const { scene: stripped, assets } = extractInlineAssets(scene, { minLength: assetMinLength });
-            for (const [id, value] of assets) {
-                if (knownAssets.has(id)) continue;
-                // eslint-disable-next-line no-await-in-loop
-                if ((await kv.get(`asset:${id}`)) == null) await kv.set(`asset:${id}`, value);
-                knownAssets.add(id);
+            if (lastJSON.get(key) === comparable && !inFlightWrites.get(key)) {
+                return { skipped: true, bytes: 0, json, generation };
             }
-            const body = assets.size ? JSON.stringify(stripped) : json;
-            const savedAt = now();
-            await kv.set(`scene:${key}`, { json: body, savedAt, bytes: body.length });
-            lastJSON.set(key, comparable);
-            return { skipped: false, bytes: body.length, json, savedAt, generation: myGeneration, stale: myGeneration !== generation };
+            const myGeneration = ++generation;
+            keyGenerations.set(key, myGeneration);
+            inFlightWrites.set(key, (inFlightWrites.get(key) || 0) + 1);
+            try {
+                const { scene: stripped, assets } = extractInlineAssets(scene, { minLength: assetMinLength });
+                for (const [id, value] of assets) {
+                    if (isStale(key, myGeneration)) return staleResult(json, myGeneration);
+                    if (knownAssets.has(id)) continue;
+                    // eslint-disable-next-line no-await-in-loop
+                    const existing = await kv.get(`asset:${id}`);
+                    if (isStale(key, myGeneration)) return staleResult(json, myGeneration);
+                    // eslint-disable-next-line no-await-in-loop
+                    if (existing == null) await kv.set(`asset:${id}`, value);
+                    knownAssets.add(id);
+                }
+                if (isStale(key, myGeneration)) return staleResult(json, myGeneration);
+                const body = assets.size ? JSON.stringify(stripped) : json;
+                return await withKeyLock(key, async () => {
+                    if (isStale(key, myGeneration)) return staleResult(json, myGeneration);
+                    if (lastJSON.get(key) === comparable) {
+                        return { skipped: true, bytes: 0, json, generation: myGeneration, stale: false };
+                    }
+                    const savedAt = now();
+                    await kv.set(`scene:${key}`, { json: body, savedAt, bytes: body.length });
+                    if (isStale(key, myGeneration)) {
+                        lastJSON.delete(key);
+                        return { skipped: false, bytes: body.length, json, savedAt, generation: myGeneration, stale: true };
+                    }
+                    lastJSON.set(key, comparable);
+                    return { skipped: false, bytes: body.length, json, savedAt, generation: myGeneration, stale: false };
+                });
+            } finally {
+                const remaining = (inFlightWrites.get(key) || 1) - 1;
+                if (remaining <= 0) inFlightWrites.delete(key);
+                else inFlightWrites.set(key, remaining);
+            }
         },
         async read(key) {
             const record = await kv.get(`scene:${key}`);
@@ -326,7 +374,15 @@ export function createAsyncSceneStore({ kv, assetMinLength = DEFAULT_ASSET_MIN_L
             inlineAssets(scene, (id) => values.get(id));
             return { scene, savedAt: record.savedAt || 0, bytes: record.bytes || record.json.length };
         },
-        async remove(key) { lastJSON.delete(key); await kv.delete(`scene:${key}`); },
+        async remove(key) {
+            const myGeneration = ++generation;
+            keyGenerations.set(key, myGeneration);
+            lastJSON.delete(key);
+            await withKeyLock(key, async () => {
+                lastJSON.delete(key);
+                await kv.delete(`scene:${key}`);
+            });
+        },
         lastJSON(key) { return lastJSON.get(key) ?? null; },
         remember(key, json) { lastJSON.set(key, comparableSceneJSON(json)); },
         forget(key) { lastJSON.delete(key); },
