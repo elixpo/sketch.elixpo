@@ -491,4 +491,71 @@ describe('SceneSerializer', () => {
     serializer.setArrowBinding(arrow, true, null)
     expect(arrow.startAttachment).toBe(null)
   })
+
+  it('synchronizes Zustand store and zoomPercentSpan when loadScene restores zoom', () => {
+    const setZoom = vi.fn()
+    const zoomPercentSpan = { innerText: '100%' }
+    window.__sketchStoreApi = {
+      setZoom,
+      getState: () => ({ activeTool: 'select' }),
+    }
+    window.zoomPercentSpan = zoomPercentSpan
+
+    const scene = {
+      format: 'lixsketch',
+      version: 1,
+      name: 'Zoomed scene',
+      viewport: { x: 10, y: 20, width: 640, height: 360 },
+      zoom: 1.75,
+      shapes: [],
+    }
+
+    expect(serializer.loadScene(scene)).toBe(true)
+    expect(window.currentZoom).toBe(1.75)
+    expect(window.currentViewBox).toEqual(scene.viewport)
+    expect(setZoom).toHaveBeenCalledTimes(1)
+    expect(setZoom).toHaveBeenCalledWith(1.75)
+    expect(zoomPercentSpan.innerText).toBe('175%')
+  })
+
+  it('does not overwrite local zoom or store when preserveViewport is true or zoom is missing/invalid', () => {
+    const setZoom = vi.fn()
+    const zoomPercentSpan = { innerText: '150%' }
+    window.__sketchStoreApi = {
+      setZoom,
+      getState: () => ({ activeTool: 'select' }),
+    }
+    window.zoomPercentSpan = zoomPercentSpan
+    window.currentZoom = 1.5
+    const initialViewBox = { x: 4, y: 8, width: 900, height: 600 }
+    window.currentViewBox = { ...initialViewBox }
+
+    expect(serializer.loadScene({
+      format: 'lixsketch',
+      version: 1,
+      name: 'Peer update',
+      viewport: { x: 100, y: 200, width: 500, height: 300 },
+      zoom: 2.5,
+      shapes: [],
+    }, { preserveViewport: true })).toBe(true)
+
+    expect(window.currentZoom).toBe(1.5)
+    expect(window.currentViewBox).toEqual(initialViewBox)
+    expect(setZoom).not.toHaveBeenCalled()
+    expect(zoomPercentSpan.innerText).toBe('150%')
+
+    for (const invalidZoom of [undefined, null, 0, -1, Number.NaN]) {
+      expect(serializer.loadScene({
+        format: 'lixsketch',
+        version: 1,
+        name: 'No zoom',
+        zoom: invalidZoom,
+        shapes: [],
+      })).toBe(true)
+    }
+
+    expect(window.currentZoom).toBe(1.5)
+    expect(setZoom).not.toHaveBeenCalled()
+    expect(zoomPercentSpan.innerText).toBe('150%')
+  })
 })
