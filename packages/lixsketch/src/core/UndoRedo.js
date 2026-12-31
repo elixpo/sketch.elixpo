@@ -2014,6 +2014,7 @@ window.pushDeleteActionWithAttachments = pushDeleteActionWithAttachments;
 window.pushTransformAction = pushTransformAction;
 window.pushOptionsChangeAction = pushOptionsChangeAction;
 window.pushAppearanceChangeAction = pushAppearanceChangeAction;
+window.pushLabelChangeAction = pushLabelChangeAction;
 window.pushLayerOrderAction = pushLayerOrderAction;
 window.pushGroupChangeAction = pushGroupChangeAction;
 window.pushCreateActionWithAttachments = pushCreateActionWithAttachments;
