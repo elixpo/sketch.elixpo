@@ -54,6 +54,7 @@ function fakeWindow({ selected = [], current = null, shapes = [] } = {}) {
     pushTransformAction: (s, before, after) => undo.push({ type: 'transform', s, before, after }),
     pushOptionsChangeAction: (s, before, after) => undo.push({ type: 'options', s, before, after }),
     pushAppearanceChangeAction: (s, before, after) => undo.push({ type: 'appearance', s, before, after }),
+    pushLabelChangeAction: (s, before, after) => undo.push({ type: 'label', s, before, after }),
   }
 }
 
@@ -175,6 +176,27 @@ describe('copy / paste styles', () => {
     const text = { shapeName: 'text', isSelected: true, group: { querySelector: () => textEl } }
     expect(applyStyleToShape(text, { stroke: '#e03131' }, fakeWindow())).toBe(true)
     expect(attrs.fill).toBe('#e03131')
+  })
+
+  it('records text and label color changes for undo (#452)', () => {
+    const attrs = { fill: '#1e1e1e' }
+    const textEl = { getAttribute: (k) => attrs[k], setAttribute: (k, v) => { attrs[k] = v } }
+    const group = { querySelector: () => textEl }
+    const win = fakeWindow()
+    applyStyleToShape({ shapeName: 'text', group }, { stroke: '#e03131' }, win)
+    expect(win.undo).toEqual([{
+      type: 'options',
+      s: { type: 'text', element: group, shapeName: 'text' },
+      before: { color: '#1e1e1e' },
+      after: { color: '#e03131' },
+    }])
+
+    const labelled = shape('l', { labelColor: '#1e1e1e' })
+    const labelWin = fakeWindow()
+    applyStyleToShape(labelled, { labelColor: '#e03131' }, labelWin)
+    expect(labelWin.undo).toEqual([{
+      type: 'label', s: labelled, before: { labelColor: '#1e1e1e' }, after: { labelColor: '#e03131' },
+    }])
   })
 
   it('copies from the first selected shape and pastes onto the selection', () => {

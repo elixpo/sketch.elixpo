@@ -458,14 +458,27 @@ export function applyStyleToShape(shape, style, win) {
         }
     }
     if (style.labelColor !== undefined && shape.labelColor !== undefined && shape.labelColor !== style.labelColor) {
+        const oldLabel = { labelColor: shape.labelColor };
         shape.labelColor = style.labelColor;
+        if (typeof w.pushLabelChangeAction === 'function') {
+            w.pushLabelChangeAction(shape, oldLabel, { labelColor: style.labelColor });
+        }
         changed = true;
     }
     const color = style.textColor || style.stroke;
     if (shape.shapeName === 'text' && color) {
         const textEl = shape.group?.querySelector?.('text');
-        if (textEl && textEl.getAttribute('fill') !== color) {
+        const oldColor = textEl?.getAttribute('fill');
+        if (textEl && oldColor !== color) {
             textEl.setAttribute('fill', color);
+            if (typeof w.pushOptionsChangeAction === 'function') {
+                // Same action shape as the text tool's color picker.
+                w.pushOptionsChangeAction(
+                    { type: 'text', element: shape.group, shapeName: 'text' },
+                    { color: oldColor },
+                    { color },
+                );
+            }
             changed = true;
         }
     }
