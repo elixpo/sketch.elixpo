@@ -1320,24 +1320,8 @@ function deleteCurrentImage() {
         const freedBytes = selectedImage.__fileSize || 0;
         window.__roomImageBytesUsed = Math.max(0, (window.__roomImageBytesUsed || 0) - freedBytes);
 
-        // If image is hosted on Cloudinary, delete it from storage
-        const imgHref = selectedImage.getAttribute('href') || selectedImage.getAttributeNS('http://www.w3.org/1999/xlink', 'href') || '';
-        if (imgHref.includes('cloudinary.com') || imgHref.includes('res.cloudinary')) {
-            const match = imgHref.match(/\/upload\/(?:v\d+\/)?(lixsketch\/.+?)(?:\.\w+)?$/);
-            if (match) {
-                const publicId = match[1];
-                const isPersonal = selectedImage.getAttribute('data-storage-provider') === 'user_cloudinary';
-                const workerUrl = window.__WORKER_URL;
-                const deleteUrl = isPersonal ? '/api/images/personal-delete' : (workerUrl ? `${workerUrl}/api/images/delete` : null);
-                if (deleteUrl) {
-                    fetch(deleteUrl, {
-                        method: 'DELETE',
-                        headers: { 'Content-Type': 'application/json' },
-                        body: JSON.stringify({ publicId }),
-                    }).catch(err => console.warn('[ImageTool] Cloudinary cleanup failed:', err));
-                }
-            }
-        }
+        // The uploaded file stays in storage: undo restores this shape, and
+        // copies of the image share the same URL.
 
         let idx = -1;
         if (imageShape) {
