@@ -8,6 +8,8 @@ import {
     pushTransformAction,
     pushOptionsChangeAction,
     pushFrameAttachmentAction,
+    beginUndoBatch,
+    endUndoBatch,
     setTextReferences,
     updateSelectedElement
 } from '../core/UndoRedo.js';
@@ -1064,6 +1066,8 @@ const handleMouseUp = (event) => {
             const stateChanged = initialX !== finalTranslateX || initialY !== finalTranslateY;
             const frameChanged = oldPosWithFrame.parentFrame !== newPosWithFrame.parentFrame;
 
+            // The move and the frame change are one undo step
+            const undoBatch = beginUndoBatch();
             if (stateChanged || frameChanged) {
                 pushTransformAction(
                     {
@@ -1102,6 +1106,7 @@ const handleMouseUp = (event) => {
                     draggedShapeInitialFrameText.restoreToFrame(textShape);
                 }
             }
+            endUndoBatch(undoBatch, 'move-between-frames');
 
             selectedElement.setAttribute("data-x", finalTranslateX);
             selectedElement.setAttribute("data-y", finalTranslateY);

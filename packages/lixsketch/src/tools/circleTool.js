@@ -1,7 +1,7 @@
 /* eslint-disable */
 import { getThemeForeground as getThemeStroke } from '../utils/themeColors.js';
 // Circle tool event handlers - extracted from drawCircle.js
-import { pushCreateAction, pushDeleteAction, pushOptionsChangeAction, pushTransformAction, pushFrameAttachmentAction } from '../core/UndoRedo.js';
+import { pushCreateAction, pushDeleteAction, pushOptionsChangeAction, pushTransformAction, pushFrameAttachmentAction, beginUndoBatch, endUndoBatch } from '../core/UndoRedo.js';
 import { isTypingTarget } from '../EngineShortcuts.js';
 import { cleanupAttachments } from './arrowTool.js';
 import { calculateSnap, clearSnapGuides } from '../core/SnapGuides.js';
@@ -360,6 +360,8 @@ const handleMouseUp = (e) => {
         } else {
             currentShape.finalizeDrawing();
             shapes.push(currentShape);
+            // Drawing inside a frame is one undo step
+            const undoBatch = beginUndoBatch();
             pushCreateAction(currentShape);
 
             // Check for frame containment and track attachment
@@ -369,6 +371,7 @@ const handleMouseUp = (e) => {
                 // Track the attachment for undo
                 pushFrameAttachmentAction(finalFrame, currentShape, 'attach', null);
             }
+            endUndoBatch(undoBatch, 'draw-in-frame');
 
             // Auto-select the drawn shape and switch to selection tool
             const drawnShape = currentShape;
@@ -410,6 +413,8 @@ const handleMouseUp = (e) => {
 
         const frameChanged = oldPos.parentFrame !== newPos.parentFrame;
 
+        // The move and the frame change are one undo step
+        const undoBatch = beginUndoBatch();
         if (stateChanged || frameChanged) {
             const oldPosForUndo = {
                 x: oldPos.x,
@@ -458,6 +463,7 @@ const handleMouseUp = (e) => {
                 draggedShapeInitialFrameCircle.restoreToFrame(currentShape);
             }
         }
+        endUndoBatch(undoBatch, 'move-between-frames');
         
         dragOldPosCircle = null;
         draggedShapeInitialFrameCircle = null;
