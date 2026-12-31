@@ -1339,6 +1339,14 @@ function resolveStrokeStyle(style) {
 // WINDOW BRIDGE — expose to canvas engine
 // ============================================================
 
+export function executeLixScript(source) {
+  const parsed = parseLixScript(source)
+  if (parsed.errors.length > 0) {
+    return { success: false, errors: parsed.errors, shapesCreated: 0 }
+  }
+  return renderLixScript(parsed)
+}
+
 export function initLixScriptBridge() {
   window.__lixscriptParse = parseLixScript
   window.__lixscriptRender = renderLixScript
@@ -1346,11 +1354,5 @@ export function initLixScriptBridge() {
     const parsed = parseLixScript(source)
     return previewLixScript(parsed)
   }
-  window.__lixscriptExecute = (source) => {
-    const parsed = parseLixScript(source)
-    if (parsed.errors.length > 0) {
-      return { success: false, errors: parsed.errors, shapesCreated: 0 }
-    }
-    return renderLixScript(parsed)
-  }
+  window.__lixscriptExecute = executeLixScript
 }
