@@ -6,6 +6,7 @@
  * File extension: .lixsketch (actually JSON)
  */
 
+import { sanitizeSvgTree } from './SafeMarkup.js';
 import { Rectangle } from '../shapes/Rectangle.js';
 import { Circle } from '../shapes/Circle.js';
 import { Line } from '../shapes/Line.js';
@@ -443,7 +444,8 @@ function deserializeShape(data) {
             const parser = new DOMParser();
             const doc = parser.parseFromString(`<svg xmlns="${ns}">${data.groupHTML}</svg>`, 'image/svg+xml');
             const group = doc.querySelector('g');
-            if (!group) return null;
+            // Scrub before importing into the live page (GHSA-3j43-x4cx-96x4).
+            if (!group || !sanitizeSvgTree(group)) return null;
             const imported = svgEl.ownerDocument.importNode(group, true);
             svgEl.appendChild(imported);
             const shape = new TextShape(imported);
@@ -456,7 +458,8 @@ function deserializeShape(data) {
             const parser = new DOMParser();
             const doc = parser.parseFromString(`<svg xmlns="${ns}">${data.groupHTML}</svg>`, 'image/svg+xml');
             const group = doc.querySelector('g');
-            if (!group) return null;
+            // Scrub before importing into the live page (GHSA-3j43-x4cx-96x4).
+            if (!group || !sanitizeSvgTree(group)) return null;
             const imported = svgEl.ownerDocument.importNode(group, true);
             svgEl.appendChild(imported);
             const shape = new CodeShape(imported);
@@ -504,7 +507,8 @@ function deserializeShape(data) {
             // Wrap in <svg> so the parser treats the <g> as a valid child, not a document root
             const doc = parser.parseFromString(`<svg xmlns="${ns}">${data.elementHTML}</svg>`, 'image/svg+xml');
             const iconGroup = doc.querySelector('g');
-            if (!iconGroup) return null;
+            // Scrub before importing into the live page (GHSA-3j43-x4cx-96x4).
+            if (!iconGroup || !sanitizeSvgTree(iconGroup)) return null;
             const imported = svgEl.ownerDocument.importNode(iconGroup, true);
             svgEl.appendChild(imported);
             const shape = new IconShape(imported);
@@ -988,6 +992,7 @@ export function validateScene(data) {
         return { valid: false, error: `Unsupported version: ${data.version}` };
     }
     if (!Array.isArray(data.shapes)) return { valid: false, error: 'Invalid scene: missing shapes array' };
+    const shapeIDs = new Set();
     for (let index = 0; index < data.shapes.length; index += 1) {
         const shape = data.shapes[index];
         if (!shape || typeof shape !== 'object' || Array.isArray(shape)) {
@@ -995,6 +1000,12 @@ export function validateScene(data) {
         }
         if (!SUPPORTED_SHAPE_TYPES.has(shape.type)) {
             return { valid: false, error: `Unsupported shape type at index ${index}: ${String(shape.type)}` };
+        }
+        if (shape.shapeID) {
+            if (shapeIDs.has(shape.shapeID)) {
+                return { valid: false, error: `Duplicate shape ID "${shape.shapeID}" at index ${index}` };
+            }
+            shapeIDs.add(shape.shapeID);
         }
     }
     return {

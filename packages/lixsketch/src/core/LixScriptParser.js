@@ -1,3 +1,4 @@
+import { parseSafeSvgChildren } from './SafeMarkup.js'
 /* eslint-disable */
 /**
  * LixScript — Programmatic diagram DSL for LixSketch
@@ -826,8 +827,10 @@ function createIcon(def, errors) {
   iconGroup.appendChild(bgRect)
 
   // Parse and insert SVG content
-  const tempSvg = document.createElementNS('http://www.w3.org/2000/svg', 'svg')
-  tempSvg.innerHTML = innerSVG
+  // LixScript and .lixsketch files are user-supplied: parse the icon SVG in
+  // an inert document and sanitize it instead of innerHTML on a live element.
+  const parsedSvg = parseSafeSvgChildren(innerSVG)
+  const tempSvg = parsedSvg ? document.importNode(parsedSvg, true) : document.createElementNS('http://www.w3.org/2000/svg', 'svg')
   while (tempSvg.firstChild) {
     const child = tempSvg.firstChild
     // Apply color to paths/circles/etc

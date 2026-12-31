@@ -28,6 +28,7 @@ import {
   createSaveScheduler,
   sceneFingerprint,
 } from '@elixpo/lixsketch/src/core/ScenePersistence.js'
+import { workspaceAuthHeaders } from '@/utils/workspaceAuthHeaders'
 
 const LOCAL_SAVE_KEY_PREFIX = 'lixsketch-autosave'
 const LOCAL_SAVE_META_KEY_PREFIX = 'lixsketch-autosave-meta'
@@ -331,7 +332,7 @@ async function saveToDb({ force = false, keepalive = false } = {}) {
     })
     const res = await fetch(`${WORKER_URL}/api/scenes/save`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: workspaceAuthHeaders({ 'Content-Type': 'application/json' }),
       body,
       // keepalive lets the request outlive a closing tab; browsers cap
       // keepalive bodies at 64 KiB, so only use it for small scenes.
@@ -824,7 +825,7 @@ export default function useAutoSave() {
 
         const res = await fetch(`${WORKER_URL}/api/scenes/save`, {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
+          headers: workspaceAuthHeaders({ 'Content-Type': 'application/json' }),
           body: JSON.stringify({
             sessionId,
             encryptedData,

@@ -66,6 +66,8 @@ interface RoomState {
   inviteVersion?: number;
   adminToken?: string;
   access?: Record<string, RoomRole>;
+  /** Role given to invited people the admin has not set a role for. */
+  defaultRole?: RoomRole;
 }
 
 interface AuthSession {
@@ -80,6 +82,8 @@ export class RoomDurableObject {
   private sessions: Map<WebSocket, UserInfo> = new Map();
   private serverSeq = 0;
   private roomState: RoomState | null = null;
+  /** requester connectionId -> connectionId of the editor asked to answer it. */
+  private pendingSyncs: Map<string, string> = new Map();
   private lastActivityAt = Date.now();
   private availableColors: string[] = [...CURSOR_COLORS];
   private lastPresenceAt: Map<string, number> = new Map();
@@ -177,9 +181,11 @@ export class RoomDurableObject {
       return rejectSocket('INVALID_SESSION');
     }
 
+    // Signed-out people never choose their own ID: it is derived from a
+    // per-browser key, so nobody can take another guest's ID (and role)
+    // and the same browser keeps its ID across reconnects.
     const userId = authSession?.userId
-      || url.searchParams.get('userId')
-      || `guest-${crypto.randomUUID().slice(0, 8)}`;
+      || await guestIdFromKey(url.searchParams.get('guestKey'));
     const connectionId = url.searchParams.get('clientId') || crypto.randomUUID();
     const suppliedInviteToken = url.searchParams.get('invite') || '';
     const suppliedAdminToken = url.searchParams.get('adminToken') || '';
@@ -274,7 +280,7 @@ export class RoomDurableObject {
       displayName: displayName || `User ${this.sessions.size + 1}`,
       avatar,
       color,
-      role: isAdmin ? 'editor' : (this.roomState!.access?.[userId] || 'editor'),
+      role: isAdmin ? 'editor' : (this.roomState!.access?.[userId] || this.roomState!.defaultRole || 'editor'),
       isAdmin,
       joinedAt: new Date().toISOString(),
       lastActivity: new Date().toISOString(),
@@ -296,6 +302,7 @@ export class RoomDurableObject {
       inviteToken: isAdmin ? this.roomState!.inviteToken : undefined,
       inviteVersion: this.roomState!.inviteVersion,
       sharingEnabled: this.roomState!.sharingEnabled,
+      defaultRole: this.roomState!.defaultRole || 'editor',
       maxUsers,
       expiresAt: this.roomState!.expiresAt,
       yourColor: color,
@@ -406,28 +413,40 @@ export class RoomDurableObject {
         });
         break;
 
-      case 'sync-request':
-        // Ask the first other connected client to provide a full sync
+      case 'sync-request': {
+        // Only an editor may supply the scene: a viewer's snapshot would
+        // overwrite the requester's view with content the viewer can't edit.
+        let responder: [WebSocket, UserInfo] | null = null;
         for (const [otherWs, otherUser] of this.sessions) {
-          if (otherWs !== ws) {
-            this.sendTo(otherWs, {
-              type: 'sync-needed',
-              requestedBy: user.connectionId,
-              lastServerSeq: msg.lastServerSeq || 0,
-            });
-            break;
-          }
+          if (otherWs === ws || otherUser.role !== 'editor') continue;
+          if (!responder || (otherUser.isAdmin && !responder[1].isAdmin)) responder = [otherWs, otherUser];
+        }
+        if (responder) {
+          this.pendingSyncs.set(user.connectionId, responder[1].connectionId);
+          this.sendTo(responder[0], {
+            type: 'sync-needed',
+            requestedBy: user.connectionId,
+            lastServerSeq: msg.lastServerSeq || 0,
+          });
         }
         break;
+      }
 
-      case 'sync-response':
+      case 'sync-response': {
         if (typeof msg.payload !== 'string' || msg.payload.length > MAX_OP_PAYLOAD) {
           this.sendTo(ws, { type: 'error', code: 'INVALID_OPERATION' });
           break;
         }
+        // Accept only the answer to a request this room sent to this editor.
+        const target = msg.targetConnectionId || msg.targetUserId;
+        if (user.role !== 'editor' || typeof target !== 'string' || this.pendingSyncs.get(target) !== user.connectionId) {
+          this.sendTo(ws, { type: 'error', code: 'NOT_AUTHORIZED' });
+          break;
+        }
+        this.pendingSyncs.delete(target);
         // Relay full sync to the requesting user
         for (const [otherWs, otherUser] of this.sessions) {
-          if (otherUser.connectionId === (msg.targetConnectionId || msg.targetUserId)) {
+          if (otherUser.connectionId === target) {
             // v2 responders send the seq their snapshot reflects; the
             // requester catches up from there through the log.
             const snapshotSeq = Number(msg.seq);
@@ -443,6 +462,7 @@ export class RoomDurableObject {
           }
         }
         break;
+      }
 
       case 'kick':
         if (!user.isAdmin) {
@@ -489,11 +509,13 @@ export class RoomDurableObject {
           this.sendTo(ws, { type: 'error', code: 'NOT_AUTHORIZED' });
           break;
         }
-        this.roomState!.sharingEnabled = msg.enabled !== false;
+        if (typeof msg.enabled === 'boolean') this.roomState!.sharingEnabled = msg.enabled;
+        if (msg.defaultRole === 'viewer' || msg.defaultRole === 'editor') this.roomState!.defaultRole = msg.defaultRole;
         await this.persistRoomState();
         this.broadcast(null, {
           type: 'room-settings',
           sharingEnabled: this.roomState!.sharingEnabled,
+          defaultRole: this.roomState!.defaultRole || 'editor',
           inviteVersion: this.roomState!.inviteVersion,
         });
         if (!this.roomState!.sharingEnabled) {
@@ -724,6 +746,7 @@ export class RoomDurableObject {
       tier,
       maxUsers,
       sharingEnabled: true,
+      defaultRole: this.roomState?.defaultRole || 'editor',
       inviteToken: createCapability(),
       inviteVersion: 1,
       adminToken: createCapability(),
@@ -779,6 +802,10 @@ export class RoomDurableObject {
     this.availableColors.push(user.color);
     this.sessions.delete(ws);
     this.lastPresenceAt.delete(user.connectionId);
+    this.pendingSyncs.delete(user.connectionId);
+    for (const [requester, responder] of this.pendingSyncs) {
+      if (responder === user.connectionId) this.pendingSyncs.delete(requester);
+    }
 
     // Broadcast leave
     if (announce) {
@@ -851,6 +878,19 @@ export class RoomDurableObject {
       ws.send(JSON.stringify(message));
     } catch {}
   }
+}
+
+/**
+ * Stable guest ID for a per-browser key. Without a usable key the guest gets
+ * a fresh random ID, which carries no stored role.
+ */
+async function guestIdFromKey(key: string | null): Promise<string> {
+  if (!key || key.length < 32 || key.length > 256) {
+    return `guest-${crypto.randomUUID()}`;
+  }
+  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(`lixsketch-room-guest:${key}`));
+  const hex = Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, '0')).join('');
+  return `guest-${hex.slice(0, 24)}`;
 }
 
 function decodeParam(value: string): string {
