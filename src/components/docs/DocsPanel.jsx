@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import useSketchStore from '@/store/useSketchStore'
 import useUIStore from '@/store/useUIStore'
-import useDocAutoSave, { triggerDocSync } from '@/hooks/useDocAutoSave'
+import useDocAutoSave, { keepLocalDocVersion, triggerDocSync } from '@/hooks/useDocAutoSave'
 import '@blocknote/core/fonts/inter.css'
 import '@blocknote/mantine/style.css'
 // KaTeX CSS — until @elixpo/lixeditor republishes with KaTeX bundled
@@ -411,7 +411,18 @@ export default function DocsPanel() {
   // interface theme (not the canvas theme).
   const docTheme = useUIStore((s) => s.resolvedUITheme) === 'dark' ? 'dark' : 'light'
 
-  const { initialContent, ready } = useDocAutoSave(visible)
+  const { initialContent, ready, conflict, contentVersion, loadCloudVersion } = useDocAutoSave(visible)
+
+  const loadOtherVersion = async () => {
+    // The editor remounts, so its listeners have to attach again.
+    setEditorReady(false)
+    try {
+      await loadCloudVersion()
+    } catch {
+      setEditorReady(true)
+      showToast('Could not load the other version', { tone: 'warn', duration: 2200 })
+    }
+  }
 
   useEffect(() => {
     if (!visible) setEditorReady(false)
@@ -589,10 +600,18 @@ export default function DocsPanel() {
 
   return (
     <div className="w-full h-full bg-surface-dark overflow-hidden flex flex-col lix-sketch-theme">
+      {conflict && (
+        <div role="alert" className="flex flex-wrap items-center gap-2 border-b border-border-light bg-surface-card px-4 py-2 text-sm text-text-primary">
+          <span className="flex-1">This document was changed in another tab or device. Autosave is paused until you choose a version.</span>
+          <button type="button" className="px-3 py-1 rounded-lg border border-border-light hover:bg-surface-hover cursor-pointer" onClick={loadOtherVersion}>Load other version</button>
+          <button type="button" className="px-3 py-1 rounded-lg border border-border-light hover:bg-surface-hover cursor-pointer" onClick={() => keepLocalDocVersion()}>Keep this version</button>
+        </div>
+      )}
       <div ref={docHostRef} className="flex-1 min-h-0 overflow-y-auto lix-editor-host">
         {ready ? (
           <LixThemeProvider theme={docTheme}>
             <LixEditor
+              key={contentVersion}
               ref={editorRef}
               initialContent={initialContent}
               onReady={() => setEditorReady(true)}

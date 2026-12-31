@@ -30,6 +30,7 @@ import ImageSourcePicker from '@/components/canvas/ImageSourcePicker'
 import ImageGenerateModal from '@/components/modals/ImageGenerateModal'
 import WebEmbedModal from '@/components/modals/WebEmbedModal'
 import useKeyboardShortcuts from '@/hooks/useKeyboardShortcuts'
+import useViewModeGuard from '@/hooks/useViewModeGuard'
 import useSessionID from '@/hooks/useSessionID'
 import useGuestProfile from '@/hooks/useGuestProfile'
 import useAuth from '@/hooks/useAuth'
@@ -71,6 +72,7 @@ export default function CanvasPage() {
 
   useAuth()
   useKeyboardShortcuts()
+  useViewModeGuard()
   useSessionID()
   useGuestProfile()
   useAutoSave()

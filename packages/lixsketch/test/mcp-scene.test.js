@@ -92,3 +92,32 @@ test('allows clearing parentFrame and groupId on text shapes', () => {
   assert.equal(textShape.groupId, null);
   assert.deepEqual(frameShape.containedShapeIDs, []);
 });
+
+test('updates browser-created text shapes without mcpText and preserves or replaces text', () => {
+  const scene = createEmptyScene('Browser text');
+  scene.shapes.push({
+    shapeID: 'browser-text-1',
+    type: 'text',
+    x: 40,
+    y: 50,
+    rotation: 0,
+    groupHTML: '<g id="browser-text-1" data-type="text-group"><text x="0" y="0"><tspan x="0" dy="0">Line one</tspan><tspan x="0" dy="1.2em">Line two</tspan></text></g>',
+  });
+
+  const { scene: moved } = applyScenePatch(scene, [
+    { op: 'update', shapeID: 'browser-text-1', changes: { x: 120 } },
+  ]);
+  const movedShape = moved.shapes.find((s) => s.shapeID === 'browser-text-1');
+  assert.equal(movedShape.x, 120);
+  assert.equal(movedShape.y, 50);
+  assert.equal(movedShape.mcpText, 'Line one\nLine two');
+  assert.match(movedShape.groupHTML, />Line one<\/tspan><tspan[^>]*>Line two<\/tspan>/);
+
+  const { scene: renamed } = applyScenePatch(moved, [
+    { op: 'update', shapeID: 'browser-text-1', changes: { text: 'Updated label' } },
+  ]);
+  const renamedShape = renamed.shapes.find((s) => s.shapeID === 'browser-text-1');
+  assert.equal(renamedShape.mcpText, 'Updated label');
+  assert.match(renamedShape.groupHTML, />Updated label<\/tspan>/);
+});
+

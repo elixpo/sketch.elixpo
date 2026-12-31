@@ -29,6 +29,7 @@ import ImageSourcePicker from '@/components/canvas/ImageSourcePicker'
 import ImageGenerateModal from '@/components/modals/ImageGenerateModal'
 import WebEmbedModal from '@/components/modals/WebEmbedModal'
 import useKeyboardShortcuts from '@/hooks/useKeyboardShortcuts'
+import useViewModeGuard from '@/hooks/useViewModeGuard'
 import useGuestProfile from '@/hooks/useGuestProfile'
 import useAuth from '@/hooks/useAuth'
 import useCollaboration from '@/hooks/useCollaboration'
@@ -55,6 +56,7 @@ export default function RoomPage() {
 
   useAuth()
   useKeyboardShortcuts()
+  useViewModeGuard()
   useGuestProfile()
   useCollaboration(roomId)
 
