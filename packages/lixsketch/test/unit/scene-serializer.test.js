@@ -133,6 +133,7 @@ vi.mock('../../src/core/UndoRedo.js', () => ({
   pushCanvasResetAction: vi.fn(),
 }))
 
+const { clearUndoHistory } = await import('../../src/core/UndoRedo.js')
 const serializer = await import('../../src/core/SceneSerializer.js')
 
 function fixture(name) {
@@ -407,6 +408,20 @@ describe('SceneSerializer', () => {
     expect(window.shapes).toEqual([existing])
     expect(window.svg.children).toEqual(existingSvgChildren)
     expect(serializer.getSessionID()).toBe(existingSessionID)
+  })
+
+  it('clears the undo history when a file replaces the canvas, but not when opening fails (#447)', async () => {
+    const file = (scene) => ({
+      name: 'scene.lixjson',
+      arrayBuffer: async () => new TextEncoder().encode(JSON.stringify(scene)).buffer,
+    })
+    clearUndoHistory.mockClear()
+
+    expect((await serializer.openSceneFile(file({ format: 'lixsketch', version: 'bad', shapes: [] }))).success).toBe(false)
+    expect(clearUndoHistory).not.toHaveBeenCalled()
+
+    expect((await serializer.openSceneFile(file({ format: 'lixsketch', version: 1, shapes: [] }))).success).toBe(true)
+    expect(clearUndoHistory).toHaveBeenCalledTimes(1)
   })
 
   it('creates, serializes and binds single shapes for incremental collaboration', () => {
