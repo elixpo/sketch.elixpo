@@ -992,6 +992,7 @@ export function validateScene(data) {
         return { valid: false, error: `Unsupported version: ${data.version}` };
     }
     if (!Array.isArray(data.shapes)) return { valid: false, error: 'Invalid scene: missing shapes array' };
+    const shapeIDs = new Set();
     for (let index = 0; index < data.shapes.length; index += 1) {
         const shape = data.shapes[index];
         if (!shape || typeof shape !== 'object' || Array.isArray(shape)) {
@@ -999,6 +1000,12 @@ export function validateScene(data) {
         }
         if (!SUPPORTED_SHAPE_TYPES.has(shape.type)) {
             return { valid: false, error: `Unsupported shape type at index ${index}: ${String(shape.type)}` };
+        }
+        if (shape.shapeID) {
+            if (shapeIDs.has(shape.shapeID)) {
+                return { valid: false, error: `Duplicate shape ID "${shape.shapeID}" at index ${index}` };
+            }
+            shapeIDs.add(shape.shapeID);
         }
     }
     return {
