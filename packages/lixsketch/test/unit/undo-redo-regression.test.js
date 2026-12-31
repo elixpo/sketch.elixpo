@@ -1,5 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
+vi.mock('../../src/tools/arrowTool.js', () => ({ cleanupAttachments: vi.fn() }))
+
 function node(name) {
   return {
     name,
@@ -52,6 +54,7 @@ const {
   setTextReferences,
   undo,
 } = await import('../../src/core/UndoRedo.js')
+const { Frame } = await import('../../src/shapes/Frame.js')
 setTextReferences(null, null, svgNode)
 
 function rectangle(id, x, y) {
@@ -124,6 +127,102 @@ describe('UndoRedo regressions for recent tools', () => {
     window.multiSelection = null
     for (const child of [...svgNode.children]) if (child !== defs) svgNode.removeChild(child)
     for (const child of [...defs.children]) defs.removeChild(child)
+  })
+
+  it('scales all three curved-line points when resizing from a moving frame corner', () => {
+    const targetFrame = frame('frame')
+    Object.assign(targetFrame, { x: 100, y: 80, width: 200, height: 100, updateContainedShapes: vi.fn() })
+    const line = {
+      shapeID: 'line',
+      shapeName: 'line',
+      startPoint: { x: 140, y: 100 },
+      controlPoint: { x: 180, y: 120 },
+      endPoint: { x: 260, y: 160 },
+      group: node('line-group'),
+      draw: vi.fn(),
+    }
+    targetFrame.addShapeToFrame(line)
+    shapes.push(targetFrame, line)
+    const initial = { x: 100, y: 80, width: 200, height: 100, rotation: 0 }
+
+    Frame.prototype.handleResize.call(targetFrame, 0, { x: 0, y: 30 }, { x: 100, y: 80 }, initial)
+
+    expect(targetFrame).toMatchObject({ x: 0, y: 30, width: 300, height: 150 })
+    expect(line.startPoint).toEqual({ x: 60, y: 60 })
+    expect(line.controlPoint).toEqual({ x: 120, y: 90 })
+    expect(line.endPoint).toEqual({ x: 240, y: 150 })
+  })
+
+  it('restores the curved-line control point on frame transform undo and redo', () => {
+    const targetFrame = frame('frame')
+    const line = {
+      shapeID: 'line',
+      shapeName: 'line',
+      startPoint: { x: 20, y: 30 },
+      controlPoint: { x: 60, y: 40 },
+      endPoint: { x: 100, y: 90 },
+      group: node('line-group'),
+      draw: vi.fn(),
+    }
+    targetFrame.addShapeToFrame(line)
+    shapes.push(targetFrame, line)
+    const before = {
+      x: 0, y: 0, width: 300, height: 200, rotation: 0,
+      containedShapes: captureFrameChildStates(targetFrame),
+    }
+    const after = { x: 0, y: 0, width: 600, height: 300, rotation: 0 }
+    Object.assign(targetFrame, after)
+    Object.assign(line.startPoint, { x: 40, y: 45 })
+    Object.assign(line.controlPoint, { x: 120, y: 60 })
+    Object.assign(line.endPoint, { x: 200, y: 135 })
+    pushTransformAction(targetFrame, before, after)
+
+    undo()
+    expect(line.startPoint).toEqual({ x: 20, y: 30 })
+    expect(line.controlPoint).toEqual({ x: 60, y: 40 })
+    expect(line.endPoint).toEqual({ x: 100, y: 90 })
+
+    redo()
+    expect(line.startPoint).toEqual({ x: 40, y: 45 })
+    expect(line.controlPoint).toEqual({ x: 120, y: 60 })
+    expect(line.endPoint).toEqual({ x: 200, y: 135 })
+  })
+
+  it('removes and restores the text group while keeping the TextShape instance in the scene', () => {
+    const group = node('text-group')
+    svgNode.appendChild(group)
+    const text = { shapeID: 'text-1', shapeName: 'text', group }
+    shapes.push(text)
+    pushCreateAction({ type: 'text', element: text, shapeName: 'text' })
+
+    undo()
+    expect(shapes).toEqual([])
+    expect(group.parentNode).toBeNull()
+
+    redo()
+    expect(shapes).toEqual([text])
+    expect(group.parentNode).toBe(svgNode)
+    expect(svgNode.children).toEqual([defs, group])
+
+    undo()
+    redo()
+    expect(shapes).toEqual([text])
+    expect(svgNode.children).toEqual([defs, group])
+  })
+
+  it('still undoes and redoes text creation recorded as a raw SVG node', () => {
+    const group = node('legacy-text')
+    svgNode.appendChild(group)
+    shapes.push(group)
+    pushCreateAction({ type: 'text', element: group })
+
+    undo()
+    expect(shapes).toEqual([])
+    expect(group.parentNode).toBeNull()
+
+    redo()
+    expect(shapes).toEqual([group])
+    expect(group.parentNode).toBe(svgNode)
   })
 
   it('restores frame creation and its initial attachments as one action', () => {

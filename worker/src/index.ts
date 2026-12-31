@@ -197,6 +197,10 @@ export default {
   },
 };
 
+// An update keeps the workspace with whoever created it, no matter who saves.
+// Deriving the type also repairs rows an earlier guest save relabelled.
+const OWNER_TYPE_FROM_CREATOR = `CASE WHEN created_by IS NULL OR created_by LIKE 'guest-%' THEN 'guest' ELSE 'user' END`;
+
 // =============================================================================
 // Auth Handlers
 // =============================================================================
@@ -450,9 +454,9 @@ async function handleSceneSave(request: Request, env: Env): Promise<Response> {
       const conditional = Number.isInteger(expectedRevision) && expectedRevision >= 0;
       const update = await env.DB.prepare(
         `UPDATE scenes SET encrypted_data = ?, workspace_name = ?, updated_at = datetime('now'),
-         last_accessed_at = datetime('now'), size_bytes = ?, owner_type = ?,
+         last_accessed_at = datetime('now'), size_bytes = ?, owner_type = ${OWNER_TYPE_FROM_CREATOR},
          agent_revision = agent_revision + 1 WHERE id = ?${conditional ? ' AND agent_revision = ?' : ''}`
-      ).bind(body.encryptedData, workspaceName, sizeBytes, ownerType, existing.id, ...(conditional ? [expectedRevision] : [])).run();
+      ).bind(body.encryptedData, workspaceName, sizeBytes, existing.id, ...(conditional ? [expectedRevision] : [])).run();
       if (conditional && !update.meta?.changes) {
         const current = await env.DB.prepare(`SELECT agent_revision FROM scenes WHERE id = ?`).bind(existing.id).first<{ agent_revision: number }>();
         return json({ error: 'REVISION_CONFLICT', expectedRevision, currentRevision: Number(current?.agent_revision || 0) }, 409);

@@ -5,6 +5,7 @@ import useSketchStore, { TOOLS, SHORTCUT_MAP } from '@/store/useSketchStore'
 import useUIStore, { hasBlockingModalOpen, hasBlockingStoreModal } from '@/store/useUIStore'
 import { showToast } from '@/utils/toast'
 import { layerActionForShortcut, nudgeDeltaForKey } from '@elixpo/lixsketch/src/core/CanvasCommands.js'
+import { isKeyboardFocusedControl, trackPointerFocus } from '@elixpo/lixsketch/src/EngineShortcuts.js'
 import { openSceneFilePicker, saveLixSketchFile } from '@/utils/sceneFiles'
 
 export default function useKeyboardShortcuts() {
@@ -349,6 +350,7 @@ export default function useKeyboardShortcuts() {
         if (hasBlockingModalOpen(useUIStore.getState())) return
         const tag = e.target.tagName.toLowerCase()
         if (tag === 'input' || tag === 'textarea' || e.target.isContentEditable) return
+        if (isKeyboardFocusedControl(e.target)) return
         e.preventDefault()
         spaceHeld = true
         window.__spacePanActive = true
@@ -369,12 +371,14 @@ export default function useKeyboardShortcuts() {
       }
     }
 
+    const stopTrackingPointerFocus = trackPointerFocus()
     document.addEventListener('keydown', handleKeyDown)
     document.addEventListener('keydown', handleSpaceDown)
     document.addEventListener('keyup', handleKeyUp)
     document.addEventListener('wheel', handleWheel, { passive: false })
     window.addEventListener('blur', handleWindowBlur)
     return () => {
+      stopTrackingPointerFocus()
       document.removeEventListener('keydown', handleKeyDown)
       document.removeEventListener('keydown', handleSpaceDown)
       document.removeEventListener('keyup', handleKeyUp)
