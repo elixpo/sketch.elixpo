@@ -1,7 +1,7 @@
 /* eslint-disable */
 import { getThemeForeground as getThemeStroke } from '../utils/themeColors.js';
 // Freehand tool event handlers - extracted from canvasStroke.js
-import { pushCreateAction, pushDeleteAction, pushOptionsChangeAction, pushTransformAction, pushFrameAttachmentAction } from '../core/UndoRedo.js';
+import { pushCreateAction, pushDeleteAction, pushOptionsChangeAction, pushTransformAction, pushFrameAttachmentAction, beginUndoBatch, endUndoBatch } from '../core/UndoRedo.js';
 import { isTypingTarget } from '../EngineShortcuts.js';
 import { updateAttachedArrows as updateArrowsForShape, cleanupAttachments } from './arrowTool.js';
 import { calculateSnap, clearSnapGuides } from '../core/SnapGuides.js';
@@ -374,6 +374,8 @@ function handleMouseUp(e) {
         // Final smoothing pass after drawing is complete
         if (currentStroke && currentStroke.points.length >= 2) {
             currentStroke.draw(); // Redraw with final smoothing
+            // Drawing inside a frame is one undo step
+            const undoBatch = beginUndoBatch();
             pushCreateAction(currentStroke);
 
             // Check for frame containment and track attachment
@@ -383,6 +385,7 @@ function handleMouseUp(e) {
                 // Track the attachment for undo
                 pushFrameAttachmentAction(finalFrame, currentStroke, 'attach', null);
             }
+            endUndoBatch(undoBatch, 'draw-in-frame');
 
             // Excalidraw keeps the pen active after a stroke so handwriting
             // and multi-stroke sketches don't need the tool re-picked each
@@ -405,6 +408,8 @@ function handleMouseUp(e) {
     }
     
     if ((isDraggingStroke || isResizingStroke || isRotatingStroke) && dragOldPosStroke && currentShape) {
+        // Bake the drag into the points first, or history records the old ones
+        currentShape.finalizeMove?.();
         const newPos = cloneStrokeData(currentShape);
         const stateChanged = 
             JSON.stringify(dragOldPosStroke.points) !== JSON.stringify(newPos.points) ||
@@ -427,6 +432,8 @@ function handleMouseUp(e) {
         
         const frameChanged = oldPos.parentFrame !== newPosForUndo.parentFrame;
         
+        // The move and the frame change are one undo step
+        const undoBatch = beginUndoBatch();
         if (stateChanged || frameChanged) {
             pushTransformAction(currentShape, oldPos, newPosForUndo);
         }
@@ -457,6 +464,7 @@ function handleMouseUp(e) {
                 draggedShapeInitialFrameStroke.restoreToFrame(currentShape);
             }
         }
+        endUndoBatch(undoBatch, 'move-between-frames');
         
         dragOldPosStroke = null;
         draggedShapeInitialFrameStroke = null;
