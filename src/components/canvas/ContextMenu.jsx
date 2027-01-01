@@ -6,44 +6,13 @@ import useUIStore from '@/store/useUIStore'
 import { showToast } from '@/utils/toast'
 import { focusDocumentBlock, getShapeDocBlockIds } from '@/utils/docCanvasLinks'
 import AlignDistributeGroup from './AlignDistributeGroup'
+import {
+  canvasToLosslessPNG,
+  createExportSVG,
+  renderExportCanvas,
+} from '@/utils/canvasExport'
 
 // ── Helpers ──────────────────────────────────────────────────
-
-function getCleanSVG() {
-  const svgEl = window.svg
-  if (!svgEl) return null
-  const clone = svgEl.cloneNode(true)
-  clone.querySelectorAll(
-    '[data-selection], .selection-handle, .resize-handle, .rotation-handle, .anchor, .rotate-anchor, .resize-anchor, .rotation-anchor, .selection-outline'
-  ).forEach((el) => el.remove())
-  return clone
-}
-
-function renderToCanvas(clone, scale, bgColor) {
-  return new Promise((resolve) => {
-    const svgData = new XMLSerializer().serializeToString(clone)
-    const vb = window.svg.viewBox.baseVal
-    const canvas = document.createElement('canvas')
-    canvas.width = vb.width * scale
-    canvas.height = vb.height * scale
-    const ctx = canvas.getContext('2d')
-    ctx.scale(scale, scale)
-    const img = new Image()
-    const blob = new Blob([svgData], { type: 'image/svg+xml;charset=utf-8' })
-    const url = URL.createObjectURL(blob)
-    img.onload = () => {
-      if (bgColor) {
-        ctx.fillStyle = bgColor
-        ctx.fillRect(0, 0, vb.width, vb.height)
-      }
-      ctx.drawImage(img, 0, 0, vb.width, vb.height)
-      URL.revokeObjectURL(url)
-      resolve(canvas)
-    }
-    img.onerror = () => { URL.revokeObjectURL(url); resolve(null) }
-    img.src = url
-  })
-}
 
 function getShapeAtPoint(x, y) {
   const shapes = window.shapes
@@ -196,18 +165,22 @@ export default function ContextMenu() {
   }
 
   const handleCopyPNG = async () => {
-    const clone = getCleanSVG()
+    const { resolvedTheme } = useUIStore.getState()
+    const { canvasBackground } = useSketchStore.getState()
+    const clone = createExportSVG(resolvedTheme, resolvedTheme, canvasBackground)
     if (!clone) { close(); return }
-    const canvas = await renderToCanvas(clone, 2, '#121212')
-    if (!canvas) { close(); return }
-    canvas.toBlob((blob) => {
-      if (blob) navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]).catch(() => {})
-    }, 'image/png')
+    try {
+      const canvas = await renderExportCanvas(clone, 2)
+      const blob = await canvasToLosslessPNG(canvas)
+      navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]).catch(() => {})
+    } catch {}
     close()
   }
 
   const handleCopySVG = () => {
-    const clone = getCleanSVG()
+    const { resolvedTheme } = useUIStore.getState()
+    const { canvasBackground } = useSketchStore.getState()
+    const clone = createExportSVG('none', resolvedTheme, canvasBackground)
     if (!clone) { close(); return }
     const svgData = new XMLSerializer().serializeToString(clone)
     navigator.clipboard.writeText(svgData).catch(() => {})

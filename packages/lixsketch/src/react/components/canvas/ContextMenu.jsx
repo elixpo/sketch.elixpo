@@ -5,44 +5,13 @@ import useSketchStore from '../../store/useSketchStore'
 import useUIStore from '../../store/useUIStore'
 import { showToast } from '../../utils/toast'
 import AlignDistributeGroup from './AlignDistributeGroup'
+import {
+  createCleanContextSVG,
+  renderContextSvgToCanvas,
+  resolveContextExportBackground,
+} from '../../utils/contextExport'
 
 // ── Helpers ──────────────────────────────────────────────────
-
-function getCleanSVG() {
-  const svgEl = window.svg
-  if (!svgEl) return null
-  const clone = svgEl.cloneNode(true)
-  clone.querySelectorAll(
-    '[data-selection], .selection-handle, .resize-handle, .rotation-handle, .anchor, .rotate-anchor, .resize-anchor, .rotation-anchor, .selection-outline'
-  ).forEach((el) => el.remove())
-  return clone
-}
-
-function renderToCanvas(clone, scale, bgColor) {
-  return new Promise((resolve) => {
-    const svgData = new XMLSerializer().serializeToString(clone)
-    const vb = window.svg.viewBox.baseVal
-    const canvas = document.createElement('canvas')
-    canvas.width = vb.width * scale
-    canvas.height = vb.height * scale
-    const ctx = canvas.getContext('2d')
-    ctx.scale(scale, scale)
-    const img = new Image()
-    const blob = new Blob([svgData], { type: 'image/svg+xml;charset=utf-8' })
-    const url = URL.createObjectURL(blob)
-    img.onload = () => {
-      if (bgColor) {
-        ctx.fillStyle = bgColor
-        ctx.fillRect(0, 0, vb.width, vb.height)
-      }
-      ctx.drawImage(img, 0, 0, vb.width, vb.height)
-      URL.revokeObjectURL(url)
-      resolve(canvas)
-    }
-    img.onerror = () => { URL.revokeObjectURL(url); resolve(null) }
-    img.src = url
-  })
-}
 
 function getShapeAtPoint(x, y) {
   const shapes = window.shapes
@@ -195,9 +164,12 @@ export default function ContextMenu() {
   }
 
   const handleCopyPNG = async () => {
-    const clone = getCleanSVG()
+    const clone = createCleanContextSVG(window.svg)
     if (!clone) { close(); return }
-    const canvas = await renderToCanvas(clone, 2, '#121212')
+    const { theme } = useUIStore.getState()
+    const { canvasBackground } = useSketchStore.getState()
+    const bgColor = resolveContextExportBackground(theme, canvasBackground)
+    const canvas = await renderContextSvgToCanvas(clone, 2, bgColor, window.svg)
     if (!canvas) { close(); return }
     canvas.toBlob((blob) => {
       if (blob) navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]).catch(() => {})
@@ -206,7 +178,7 @@ export default function ContextMenu() {
   }
 
   const handleCopySVG = () => {
-    const clone = getCleanSVG()
+    const clone = createCleanContextSVG(window.svg)
     if (!clone) { close(); return }
     const svgData = new XMLSerializer().serializeToString(clone)
     navigator.clipboard.writeText(svgData).catch(() => {})
