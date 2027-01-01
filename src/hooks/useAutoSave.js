@@ -585,6 +585,7 @@ export default function useAutoSave() {
         if (sceneData?.format === 'lixsketch' && Array.isArray(sceneData.shapes)) {
           try {
             normalizeSceneColorsForTheme(sceneData, useUIStore.getState().resolvedTheme)
+            const restoredShapes = JSON.stringify(sceneData.shapes)
             serializer.load(sceneData)
             markSceneLoaded()
             const meta = currentMetaKey ? localStorage.getItem(currentMetaKey) : null
@@ -607,12 +608,22 @@ export default function useAutoSave() {
               if (cancelled) return
               if (cloud.status !== 'found') return
               const cloudUpdatedAt = parseCloudTimestamp(cloud.metadata.updatedAt)
-              // Never clobber edits made since the instant local render.
-              if (cloudUpdatedAt > localSavedAt && !_tracker.isDirty()) {
-                serializer.load(cloud.sceneData)
-                markSceneLoaded()
-                cacheCloudScene(getSessionID(), cloud.sceneData)
-                makeRestoredSceneInteractive()
+              // Closing a page uploads its scene, so after a reload the cloud
+              // copy is usually newer but identical to what was restored.
+              const cloudDiffers = JSON.stringify(cloud.sceneData.shapes) !== restoredShapes
+              // Never clobber edits made since the instant local render. Edits
+              // that were already autosaved no longer count as dirty.
+              const hasNewEdits = _tracker.isDirty()
+                || (!cloudDiffers && JSON.stringify(serializer.save().shapes) !== restoredShapes)
+              if (cloudUpdatedAt > localSavedAt && !hasNewEdits) {
+                if (cloudDiffers) {
+                  serializer.load(cloud.sceneData)
+                  markSceneLoaded()
+                  cacheCloudScene(getSessionID(), cloud.sceneData)
+                  makeRestoredSceneInteractive()
+                } else {
+                  markSceneSynced(getSessionID())
+                }
                 if (cloud.metadata.workspaceName) {
                   useUIStore.getState().setWorkspaceName(cloud.metadata.workspaceName)
                 }
