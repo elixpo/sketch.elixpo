@@ -38,7 +38,8 @@
     "node": ">=22.0.0"
   },
   "scripts": {
-    "test": "npm test --workspace @elixpo/lixsketch",
+    "test": "npm run test:root && npm test --workspace @elixpo/lixsketch && npm test --workspace packages/vscode",
+    "test:root": "node --test \"test/*.test.js\"",
     "predev": "npm run db:migrate:local",
     "dev": "concurrently -k -n next,worker -c blue,magenta \"npm run dev:next\" \"npm run dev:rooms\"",
     "dev:next": "next dev --turbo",
