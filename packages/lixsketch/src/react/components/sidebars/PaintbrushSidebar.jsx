@@ -13,12 +13,20 @@ const TAPER_MAP = { uniform: 0, pen: 0.5, brush: 0.8 }
 function ColorGrid({ colors, selected, onSelect }) {
   return (
     <div className="grid grid-cols-4 gap-1.5">
-      {colors.map((c) => (
-        <button key={c} onClick={() => onSelect(c)}
-          className={`w-7 h-7 rounded-md border-[1.5px] transition-all duration-100 ${selected === c ? 'border-accent scale-110' : 'border-white/[0.08] hover:border-white/20'}`}
-          style={{ backgroundColor: c }}
-        />
-      ))}
+      {colors.map((c) => {
+        const isSelected = selected?.toLowerCase() === c.toLowerCase()
+        return (
+          <button
+            key={c}
+            type="button"
+            aria-label={`Stroke colour ${c}`}
+            aria-pressed={isSelected}
+            onClick={() => onSelect(c)}
+            className={`w-7 h-7 rounded-md border-[1.5px] transition-all duration-100 ${isSelected ? 'border-accent scale-110' : 'border-white/[0.08] hover:border-white/20'}`}
+            style={{ backgroundColor: c }}
+          />
+        )
+      })}
     </div>
   )
 }
@@ -57,10 +65,15 @@ export default function PaintbrushSidebar() {
         <p className="text-xs text-text-muted uppercase tracking-wider mb-2">{t('sidebar.sectionHeader.width')}</p>
         <div className="flex items-center gap-1">
           {[1, 2, 4, 7].map((w) => (
-            <button key={w} onClick={() => updateThickness(w)}
+            <button
+              key={w}
+              type="button"
+              aria-label={`Stroke width ${w}px`}
+              aria-pressed={thickness === w}
+              onClick={() => updateThickness(w)}
               className={`w-9 h-8 flex items-center justify-center rounded-lg transition-all duration-100 ${thickness === w ? 'bg-accent/15 text-accent' : 'text-text-muted hover:bg-white/[0.06]'}`}
             >
-              <div className="w-5 rounded-full bg-current" style={{ height: Math.max(1, w) }} />
+              <div className="w-5 rounded-full bg-current" style={{ height: Math.max(1, w) }} aria-hidden="true" />
             </button>
           ))}
         </div>
@@ -76,10 +89,14 @@ export default function PaintbrushSidebar() {
             { v: 'pen', i: 'bxs-pen', l: 'Pen' },
             { v: 'brush', i: 'bxs-brush', l: 'Brush' },
           ].map((t) => (
-            <button key={t.v} onClick={() => updateTaper(t.v)}
+            <button
+              key={t.v}
+              type="button"
+              aria-pressed={taper === t.v}
+              onClick={() => updateTaper(t.v)}
               className={`flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-xs transition-all duration-100 ${taper === t.v ? 'bg-accent text-white' : 'text-text-secondary hover:bg-white/[0.06]'}`}
             >
-              <i className={`bx ${t.i} text-sm`} /> {t.l}
+              <i className={`bx ${t.i} text-sm`} aria-hidden="true" /> {t.l}
             </button>
           ))}
         </div>
@@ -95,10 +112,14 @@ export default function PaintbrushSidebar() {
             { v: 'medium', i: 'bxs-leaf', l: 'Medium' },
             { v: 'rough', i: 'bxs-bolt', l: 'Rough' },
           ].map((r) => (
-            <button key={r.v} onClick={() => updateRoughness(r.v)}
+            <button
+              key={r.v}
+              type="button"
+              aria-pressed={roughness === r.v}
+              onClick={() => updateRoughness(r.v)}
               className={`flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-xs transition-all duration-100 ${roughness === r.v ? 'bg-accent text-white' : 'text-text-secondary hover:bg-white/[0.06]'}`}
             >
-              <i className={`bx ${r.i} text-sm`} /> {r.l}
+              <i className={`bx ${r.i} text-sm`} aria-hidden="true" /> {r.l}
             </button>
           ))}
         </div>
@@ -109,7 +130,13 @@ export default function PaintbrushSidebar() {
       <ToolbarButton icon="bxs-sun" tooltip={t('sidebar.opacity')}>
         <p className="text-xs text-text-muted uppercase tracking-wider mb-2">Opacity {Math.round(opacity * 100)}%</p>
         <input
-          type="range" min="0" max="1" step="0.05" value={opacity}
+          type="range"
+          min="0"
+          max="1"
+          step="0.05"
+          value={opacity}
+          aria-label="Opacity"
+          aria-valuetext={`${Math.round(opacity * 100)}%`}
           onChange={(e) => updateOpacity(parseFloat(e.target.value))}
           className="w-28 h-1 bg-white/10 rounded-full appearance-none cursor-pointer accent-[#7667a8]"
         />
