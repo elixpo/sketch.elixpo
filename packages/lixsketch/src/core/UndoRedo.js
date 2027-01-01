@@ -850,6 +850,9 @@ function restoreDeletedShapeFrame(action) {
         const nextElement = nextShape?.group || nextShape?.element;
         if (element && frame.clipGroup && nextElement?.parentNode === frame.clipGroup) {
             frame.clipGroup.insertBefore(element, nextElement);
+            if (shape.shapeName === 'frame' && shape.clipGroup && shape.clipGroup.parentNode === frame.clipGroup) {
+                frame.clipGroup.insertBefore(shape.clipGroup, nextElement);
+            }
         }
     }
 }

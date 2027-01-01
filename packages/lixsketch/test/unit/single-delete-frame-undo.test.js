@@ -14,6 +14,8 @@ function createNode(tagName, name = tagName) {
     children: [],
     parentNode: null,
     style: {},
+    textContent: '',
+    classList: { add() {}, remove() {}, contains: () => false },
     attributes: attrs,
     get firstChild() { return this.children[0] || null },
     get nextSibling() {
@@ -103,6 +105,8 @@ globalThis.removeEventListener = () => {}
 
 const { Arrow } = await import('../../src/shapes/Arrow.js')
 globalThis.Arrow = Arrow
+const { Frame } = await import('../../src/shapes/Frame.js')
+globalThis.Frame = Frame
 
 const {
   clearUndoHistory,
@@ -382,6 +386,9 @@ async function loadContextMenuTrigger(relativeEntry) {
   const ContextMenu = mod.exports.default
 
   return function clickDelete(shape) {
+    if (!globalThis.shapes.includes(shape)) throw new Error('Shape not in scene')
+    shape.isSelected = true
+    globalThis.currentShape = shape
     capturedItems = []
     hookStates = []
     stateIdx = 0
@@ -392,9 +399,6 @@ async function loadContextMenuTrigger(relativeEntry) {
       clientY: 50,
       preventDefault() {},
     })
-    // Also tolerate ContextMenu targeting a specific shape directly when not under cursor
-    if (!globalThis.shapes.includes(shape)) throw new Error('Shape not in scene')
-    globalThis.currentShape = shape
     capturedItems = []
     stateIdx = 0
     ContextMenu()
@@ -675,5 +679,176 @@ describe('single-shape deletion edge cases', () => {
     expect(child.parentFrame).toBeNull()
     expect(frame.clipGroup.parentNode).toBeNull()
     expect(frame.clipPath.parentNode).toBeNull()
+  })
+})
+
+describe('production Frame class integration', () => {
+  it('releases children and cleans clipGroup/clipPath when deleting a real Frame via app Delete, then restores cleanly on undo/redo', () => {
+    const child = makeRect('real-child', 25)
+    const sibling = makeRect('real-outside', 420)
+    const frame = new Frame(0, 0, 300, 200, { frameName: 'Real Frame' })
+    globalThis.shapes.push(frame)
+    frame.addShapeToFrame(child)
+    globalThis.currentShape = frame
+
+    useAppKeyboardShortcuts()
+    dispatchDocEvent('keydown', keyEvent('Delete'))
+
+    expect(globalThis.shapes).toEqual([child, sibling])
+    expect(frame.containedShapes).toEqual([])
+    expect(child.parentFrame).toBeNull()
+    expect(child.group.parentNode).toBe(svgNode)
+    expect(frame.group.parentNode).toBeNull()
+    expect(frame.clipGroup.parentNode).toBeNull()
+    expect(frame.clipPath.parentNode).toBeNull()
+    expect(defsNode.children.includes(frame.clipPath)).toBe(false)
+
+    undo()
+    expect(globalThis.shapes).toEqual([child, sibling, frame])
+    expect(frame.containedShapes).toEqual([child])
+    expect(child.parentFrame).toBe(frame)
+    expect(child.group.parentNode).toBe(frame.clipGroup)
+    expect(frame.group.parentNode).toBe(svgNode)
+    expect(frame.clipGroup.parentNode).toBe(svgNode)
+    expect(frame.clipPath.parentNode).toBe(defsNode)
+
+    redo()
+    expect(globalThis.shapes).toEqual([child, sibling])
+    expect(child.parentFrame).toBeNull()
+    expect(child.group.parentNode).toBe(svgNode)
+    expect(frame.clipGroup.parentNode).toBeNull()
+    expect(frame.clipPath.parentNode).toBeNull()
+  })
+
+  it('restores a deleted child inside a real Frame to its original frameIndex and DOM order', () => {
+    const frame = new Frame(0, 0, 400, 300)
+    globalThis.shapes.push(frame)
+    const first = makeRect('real-a', 10)
+    const middle = makeRect('real-b', 60)
+    const last = makeRect('real-c', 110)
+    frame.addShapeToFrame(first)
+    frame.addShapeToFrame(middle)
+    frame.addShapeToFrame(last)
+    middle.isSelected = true
+    globalThis.currentShape = middle
+
+    clickAppContextMenuDelete(middle)
+
+    expect(frame.containedShapes).toEqual([first, last])
+    expect(middle.parentFrame).toBeNull()
+    expect(frame.clipGroup.children).toEqual([first.group, last.group])
+
+    undo()
+    expect(frame.containedShapes).toEqual([first, middle, last])
+    expect(middle.parentFrame).toBe(frame)
+    expect(middle.group.parentNode).toBe(frame.clipGroup)
+    expect(frame.clipGroup.children).toEqual([first.group, middle.group, last.group])
+
+    redo()
+    expect(frame.containedShapes).toEqual([first, last])
+    expect(middle.parentFrame).toBeNull()
+    expect(frame.clipGroup.children).toEqual([first.group, last.group])
+  })
+
+  it('preserves nested real Frame ordering (both group and clipGroup) before sibling shapes on undo/redo', () => {
+    const outerFrame = new Frame(0, 0, 500, 400, { frameName: 'Outer' })
+    globalThis.shapes.push(outerFrame)
+    const deepChild = makeRect('deep-real-child', 30)
+    const innerFrame = new Frame(20, 20, 200, 150, { frameName: 'Inner' })
+    globalThis.shapes.push(innerFrame)
+    innerFrame.addShapeToFrame(deepChild)
+    const outerSibling = makeRect('outer-sibling', 260)
+
+    outerFrame.addShapeToFrame(innerFrame)
+    outerFrame.addShapeToFrame(outerSibling)
+    expect(outerFrame.containedShapes).toEqual([innerFrame, outerSibling])
+    expect(outerFrame.clipGroup.children).toEqual([
+      innerFrame.group,
+      innerFrame.clipGroup,
+      outerSibling.group,
+    ])
+
+    globalThis.currentShape = innerFrame
+    useAppKeyboardShortcuts()
+    dispatchDocEvent('keydown', keyEvent('Backspace'))
+
+    expect(outerFrame.containedShapes).toEqual([outerSibling])
+    expect(innerFrame.parentFrame).toBeNull()
+    expect(innerFrame.group.parentNode).toBeNull()
+    expect(innerFrame.clipGroup.parentNode).toBeNull()
+    expect(innerFrame.clipPath.parentNode).toBeNull()
+    expect(deepChild.parentFrame).toBeNull()
+    expect(deepChild.group.parentNode).toBe(svgNode)
+
+    undo()
+    expect(outerFrame.containedShapes).toEqual([innerFrame, outerSibling])
+    expect(innerFrame.parentFrame).toBe(outerFrame)
+    expect(innerFrame.containedShapes).toEqual([deepChild])
+    expect(deepChild.parentFrame).toBe(innerFrame)
+    expect(deepChild.group.parentNode).toBe(innerFrame.clipGroup)
+    expect(outerFrame.clipGroup.children).toEqual([
+      innerFrame.group,
+      innerFrame.clipGroup,
+      outerSibling.group,
+    ])
+
+    redo()
+    expect(outerFrame.containedShapes).toEqual([outerSibling])
+    expect(deepChild.parentFrame).toBeNull()
+    expect(deepChild.group.parentNode).toBe(svgNode)
+    expect(innerFrame.clipGroup.parentNode).toBeNull()
+    expect(innerFrame.clipPath.parentNode).toBeNull()
+  })
+
+  it('keeps nested real Frame hierarchy intact when deleting and undoing/redoing the outer Frame', () => {
+    const outerFrame = new Frame(0, 0, 500, 400, { frameName: 'Outer' })
+    const innerFrame = new Frame(20, 20, 200, 150, { frameName: 'Inner' })
+    const deepChild = makeRect('deep-child-2', 30)
+    globalThis.shapes.push(outerFrame, innerFrame)
+    innerFrame.addShapeToFrame(deepChild)
+    outerFrame.addShapeToFrame(innerFrame)
+
+    globalThis.currentShape = outerFrame
+    useAppKeyboardShortcuts()
+    dispatchDocEvent('keydown', keyEvent('Delete'))
+
+    expect(globalThis.shapes).toEqual([deepChild, innerFrame])
+    expect(innerFrame.parentFrame).toBeNull()
+    expect(innerFrame.group.parentNode).toBe(svgNode)
+    expect(innerFrame.clipGroup.parentNode).toBe(svgNode)
+    expect(deepChild.parentFrame).toBe(innerFrame)
+    expect(deepChild.group.parentNode).toBe(innerFrame.clipGroup)
+
+    undo()
+    expect(outerFrame.containedShapes).toEqual([innerFrame])
+    expect(innerFrame.parentFrame).toBe(outerFrame)
+    expect(innerFrame.group.parentNode).toBe(outerFrame.clipGroup)
+    expect(innerFrame.clipGroup.parentNode).toBe(outerFrame.clipGroup)
+    expect(deepChild.group.parentNode).toBe(innerFrame.clipGroup)
+
+    redo()
+    expect(innerFrame.parentFrame).toBeNull()
+    expect(innerFrame.group.parentNode).toBe(svgNode)
+    expect(innerFrame.clipGroup.parentNode).toBe(svgNode)
+    expect(deepChild.group.parentNode).toBe(innerFrame.clipGroup)
+  })
+
+  it('destroys a real diagram Frame (_diagramType) and its contained nodes via ContextMenu Delete', () => {
+    const diagramFrame = new Frame(10, 10, 320, 220, { frameName: 'Mermaid' })
+    diagramFrame._diagramType = 'mermaid'
+    globalThis.shapes.push(diagramFrame)
+    const diagramNode = makeRect('mermaid-node', 40)
+    diagramFrame.addShapeToFrame(diagramNode)
+    globalThis.currentShape = diagramFrame
+
+    clickAppContextMenuDelete(diagramFrame)
+
+    expect(globalThis.shapes).toEqual([])
+    expect(diagramFrame.containedShapes).toEqual([])
+    expect(diagramFrame.group.parentNode).toBeNull()
+    expect(diagramFrame.clipGroup.parentNode).toBeNull()
+    expect(diagramFrame.clipPath.parentNode).toBeNull()
+    expect(diagramNode.group.parentNode).toBeNull()
+    expect(diagramNode.parentFrame).toBeNull()
   })
 })
