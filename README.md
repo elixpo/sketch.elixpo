@@ -188,8 +188,8 @@ npm test
 npm run build
 ```
 
-**What works:** installing from the lockfile, the engine's unit tests (Vitest)
-and MCP tests (`node --test`), and the production build. `npm run dev` then
+**What works:** installing from the lockfile, the root, engine and VS Code
+extension tests, and the production build. `npm run dev` then
 starts the canvas at [http://localhost:3000](http://localhost:3000) and the
 local collaboration worker on port 8787; encrypted values in the committed
 `.env` are ignored. **What is skipped:** sign-in and anything that needs an

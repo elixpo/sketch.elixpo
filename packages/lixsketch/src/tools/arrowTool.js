@@ -320,6 +320,11 @@ if (isDrawingArrow && currentArrow) {
             currentArrow.attachToShape(false, endAttachment.shape, endAttachment.attachment);
         }
 
+        // Drawing inside a frame is one undo step. The create action goes first so
+        // that redo puts the arrow on the canvas before clipping it to the frame.
+        const undoBatch = beginUndoBatch();
+        pushCreateAction(currentArrow);
+
         // Check for frame containment and track attachment
         const finalFrame = hoveredFrameArrow;
         if (finalFrame) {
@@ -327,9 +332,7 @@ if (isDrawingArrow && currentArrow) {
             // Track the attachment for undo
             pushFrameAttachmentAction(finalFrame, currentArrow, 'attach', null);
         }
-
-        // Push create action for undo/redo
-        pushCreateAction(currentArrow);
+        endUndoBatch(undoBatch, 'draw-in-frame');
 
         // Auto-select the drawn arrow and switch to selection tool
         const drawnArrow = currentArrow;
@@ -368,6 +371,8 @@ if (isDragging && dragOldPosArrow && currentShape) {
     
     const frameChanged = oldPos.parentFrame !== newPos.parentFrame;
 
+    // The move and the frame change are one undo step
+    const undoBatch = beginUndoBatch();
     if (stateChanged || frameChanged) {
         pushTransformAction(currentShape, oldPos, newPos);
     }
@@ -398,6 +403,7 @@ if (isDragging && dragOldPosArrow && currentShape) {
             draggedShapeInitialFrameArrow.restoreToFrame(currentShape);
         }
     }
+    endUndoBatch(undoBatch, 'move-between-frames');
     
     draggedShapeInitialFrameArrow = null;
     dragOldPosArrow = null;

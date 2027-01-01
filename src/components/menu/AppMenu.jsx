@@ -11,6 +11,7 @@ import { discardPendingDocChanges } from '@/hooks/useDocAutoSave'
 import { useTranslation } from '@/hooks/useTranslation'
 import { CANVAS_BACKGROUNDS } from '@/utils/canvasBackgrounds'
 import { openSceneFilePicker, saveLixSketchFile } from '@/utils/sceneFiles'
+import { workspaceAuthHeaders } from '@/utils/workspaceAuthHeaders'
 
 function DangerWarningDialog({ action, busy, error, workspaceName, onCancel, onConfirm }) {
   useEffect(() => {
@@ -362,7 +363,7 @@ export default function AppMenu() {
 
       const response = await fetch(`${WORKER_URL}/api/scenes/delete`, {
         method: 'DELETE',
-        headers: { 'Content-Type': 'application/json' },
+        headers: workspaceAuthHeaders({ 'Content-Type': 'application/json' }),
         body: JSON.stringify({ sessionId, createdBy }),
       })
 

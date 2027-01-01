@@ -1,5 +1,6 @@
 "use client"
 
+import { workspaceAuthHeaders } from '@/utils/workspaceAuthHeaders'
 import { useState, useEffect, useCallback, useRef } from 'react'
 import useUIStore, { MAX_WORKSPACE_NAME_LENGTH } from '@/store/useUIStore'
 import useCollabStore from '@/store/useCollabStore'
@@ -260,7 +261,7 @@ export default function SaveModal() {
 
       const res = await fetch(`${WORKER_URL}/api/scenes/save`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: workspaceAuthHeaders({ 'Content-Type': 'application/json' }),
         body: JSON.stringify({
           sessionId: snapSessionId,
           encryptedData,

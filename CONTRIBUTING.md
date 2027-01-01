@@ -35,16 +35,18 @@ every Elixpo repository.
 
 Use Node.js 22 or newer and install dependencies from the repository root with `npm install`.
 
-Run the complete LixSketch package suite from the repository root:
+Run all JavaScript tests from the repository root:
 
 ```sh
 npm test
 ```
 
-This runs the Vitest unit suite and the existing Node.js MCP tests. To run only unit tests:
+This runs the root tests in `test/`, the LixSketch package tests (the Vitest unit suite and the Node.js MCP tests) and the VS Code extension tests. Pull requests run the same command. To run one part:
 
 ```sh
+npm run test:root
 npm run test:unit --workspace @elixpo/lixsketch
+npm test --workspace packages/vscode
 ```
 
 Unit tests live in `packages/lixsketch/test/unit/` and use the `*.test.js` suffix. Keep DOM-independent logic in the default Node environment and stub only the browser globals a module directly requires.

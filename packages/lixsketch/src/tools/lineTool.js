@@ -1,7 +1,7 @@
 /* eslint-disable */
 import { getThemeForeground as getThemeStroke } from '../utils/themeColors.js';
 // Line tool event handlers - extracted from lineTool.js
-import { pushCreateAction, pushDeleteAction, pushOptionsChangeAction, pushTransformAction, pushFrameAttachmentAction } from '../core/UndoRedo.js';
+import { pushCreateAction, pushDeleteAction, pushOptionsChangeAction, pushTransformAction, pushFrameAttachmentAction, beginUndoBatch, endUndoBatch } from '../core/UndoRedo.js';
 import { isTypingTarget } from '../EngineShortcuts.js';
 import { updateAttachedArrows as updateArrowsForShape, cleanupAttachments } from './arrowTool.js';
 import { calculateSnap, clearSnapGuides } from '../core/SnapGuides.js';
@@ -295,7 +295,9 @@ const handleMouseUp = (e) => {
             currentLine.isBeingDrawn = false;
             currentLine.draw();
 
-            // Push create action for undo/redo
+            // Push create action for undo/redo.
+            // Drawing inside a frame is one undo step
+            const undoBatch = beginUndoBatch();
             pushCreateAction(currentLine);
 
             // Check for frame containment and track attachment
@@ -305,6 +307,7 @@ const handleMouseUp = (e) => {
                 // Track the attachment for undo
                 pushFrameAttachmentAction(finalFrame, currentLine, 'attach', null);
             }
+            endUndoBatch(undoBatch, 'draw-in-frame');
 
             // Auto-select the drawn line and switch to selection tool
             const drawnLine = currentLine;
@@ -344,6 +347,8 @@ const handleMouseUp = (e) => {
 
         const frameChanged = oldPos.parentFrame !== newPos.parentFrame;
         
+        // The move and the frame change are one undo step
+        const undoBatch = beginUndoBatch();
         if (stateChanged || frameChanged) {
             pushTransformAction(currentShape, oldPos, newPos);
         }
@@ -374,6 +379,7 @@ const handleMouseUp = (e) => {
                 draggedShapeInitialFrameLine.restoreToFrame(currentShape);
             }
         }
+        endUndoBatch(undoBatch, 'move-between-frames');
         
         dragOldPosLine = null;
         draggedShapeInitialFrameLine = null;

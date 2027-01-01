@@ -14,6 +14,7 @@ import PersonalDetailsCard from '@/components/profile/PersonalDetailsCard'
 import { SiteShell } from '@/components/site/Site'
 import McpWorkspaceAccessModal from '@/components/profile/McpWorkspaceAccessModal'
 import { PAID_PLANS_ENABLED, REMOTE_MCP_ENABLED } from '@/lib/featureFlags'
+import { workspaceAuthHeaders } from '@/utils/workspaceAuthHeaders'
 
 function reconcileActiveWorkspaceName(workspaces) {
   if (typeof window === 'undefined' || !Array.isArray(workspaces)) return workspaces || []
@@ -306,7 +307,7 @@ export default function ProfilePage() {
 
         const [quotaRes, wsRes, templatesRes] = await Promise.all([
           fetch(`${WORKER_URL}/api/user/quota-summary?${params}`),
-          fetch(`${WORKER_URL}/api/scenes/list?${params}`),
+          fetch(`${WORKER_URL}/api/scenes/list?${params}`, { headers: workspaceAuthHeaders() }),
           isAuthenticated ? fetch('/api/templates?mine=1') : Promise.resolve(null),
         ])
 
@@ -339,7 +340,7 @@ export default function ProfilePage() {
 
       const res = await fetch(`${WORKER_URL}/api/scenes/delete`, {
         method: 'DELETE',
-        headers: { 'Content-Type': 'application/json' },
+        headers: workspaceAuthHeaders({ 'Content-Type': 'application/json' }),
         body: JSON.stringify({
           sessionId: workspace.session_id,
           createdBy,

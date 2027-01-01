@@ -4,7 +4,7 @@ import { getThemeForeground as getThemeStroke } from '../utils/themeColors.js';
 // Depends on globals: svg, shapes, currentShape, rough, currentZoom, lastMousePos
 // Depends on globals: isSquareToolActive, isSelectionToolActive
 // Depends on globals: squareSideBar, disableAllSideBars
-import { pushCreateAction, pushDeleteAction, pushOptionsChangeAction, pushTransformAction, pushFrameAttachmentAction } from '../core/UndoRedo.js';
+import { pushCreateAction, pushDeleteAction, pushOptionsChangeAction, pushTransformAction, pushFrameAttachmentAction, beginUndoBatch, endUndoBatch } from '../core/UndoRedo.js';
 import { cleanupAttachments } from './arrowTool.js';
 import { calculateSnap, clearSnapGuides } from '../core/SnapGuides.js';
 import { constrainToSquare } from '../core/DrawConstraints.js';
@@ -332,6 +332,8 @@ const handleMouseUpRect = (e) => {
         } else {
             currentShape.draw();
             shapes.push(currentShape);
+            // Drawing inside a frame is one undo step
+            const undoBatch = beginUndoBatch();
             pushCreateAction(currentShape);
 
             // Check for frame containment and track attachment
@@ -341,6 +343,7 @@ const handleMouseUpRect = (e) => {
                 // Track the attachment for undo
                 pushFrameAttachmentAction(finalFrame, currentShape, 'attach', null);
             }
+            endUndoBatch(undoBatch, 'draw-in-frame');
 
             // Auto-select the drawn shape and switch to selection tool
             const drawnShape = currentShape;
@@ -385,6 +388,8 @@ const handleMouseUpRect = (e) => {
 
         const frameChanged = oldPos.parentFrame !== newPos.parentFrame;
 
+        // The move and the frame change are one undo step
+        const undoBatch = beginUndoBatch();
         if (stateChanged || frameChanged) {
              pushTransformAction(currentShape, oldPos, newPos);
         }
@@ -415,6 +420,7 @@ const handleMouseUpRect = (e) => {
                 draggedShapeInitialFrame.restoreToFrame(currentShape);
             }
         }
+        endUndoBatch(undoBatch, 'move-between-frames');
         
         dragOldPosSquare = null;
         draggedShapeInitialFrame = null;

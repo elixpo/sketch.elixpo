@@ -156,11 +156,7 @@ function addCodeBlock(event) {
         shapes.push(codeShape);
     }
     
-    pushCreateAction({
-        type: 'code',
-        element: codeShape,
-        shapeName: 'code'
-    });
+    pushCreateAction(codeShape);
 
     makeCodeEditable(codeElement, gElement);
 }
