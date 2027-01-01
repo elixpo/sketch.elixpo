@@ -51,6 +51,15 @@ npm test --workspace packages/vscode
 
 Unit tests live in `packages/lixsketch/test/unit/` and use the `*.test.js` suffix. Keep DOM-independent logic in the default Node environment and stub only the browser globals a module directly requires.
 
+Pull requests also run browser tests, which `npm test` does not include. Install Chromium once, then run them:
+
+```sh
+npm exec --workspace @elixpo/lixsketch -- playwright install chromium
+npm run test:browser --workspace @elixpo/lixsketch
+```
+
+Without that install, they fail with `browserType.launch: Executable doesn't exist`. Run the install again if the error returns after a Playwright update. On Linux, add `--with-deps` to the install command if system libraries are missing.
+
 ## Adding a UI or docs language
 
 The current interface and legacy docs viewer support English (`en`), Bulgarian (`bg`), German (`de`), and Hindi (`hi`). Add only one language per pull request.

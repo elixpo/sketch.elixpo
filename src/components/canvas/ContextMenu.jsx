@@ -7,6 +7,7 @@ import { showToast } from '@/utils/toast'
 import { focusDocumentBlock, getShapeDocBlockIds } from '@/utils/docCanvasLinks'
 import AlignDistributeGroup from './AlignDistributeGroup'
 import { createExportSVG, renderExportCanvas, canvasToLosslessPNG } from '@/utils/canvasExport'
+import { deleteSingleShape } from '@elixpo/lixsketch/src/core/CanvasCommands.js'
 
 // ── Helpers ──────────────────────────────────────────────────
 
@@ -214,47 +215,34 @@ export default function ContextMenu() {
     close()
   }
 
-  const performDeleteShape = () => {
+  const performDeleteShape = (explicitShape = null) => {
     // Multi-selection delete
     if (window.multiSelection?.selectedShapes?.size > 0) {
       if (typeof window.deleteSelectedShapes === 'function') window.deleteSelectedShapes()
       close()
       return
     }
-    const shape = targetShape || window.currentShape
+    const shape = explicitShape || targetShape || window.currentShape
     if (!shape) { close(); return }
-    const shapes = window.shapes
-    let idx = -1
-    if (shapes) {
-      idx = shapes.indexOf(shape)
-      if (idx !== -1) shapes.splice(idx, 1)
-    }
-    if (typeof window.cleanupAttachments === 'function') window.cleanupAttachments(shape)
-    if (shape.parentFrame && typeof shape.parentFrame.removeShapeFromFrame === 'function') {
-      shape.parentFrame.removeShapeFromFrame(shape)
-    }
-    const el = shape.group || shape.element
-    if (el && el.parentNode) el.parentNode.removeChild(el)
-    if (typeof window.pushDeleteAction === 'function') window.pushDeleteAction(shape, { shapeIndex: idx })
-    window.currentShape = null
-    if (typeof window.disableAllSideBars === 'function') window.disableAllSideBars()
+    deleteSingleShape(shape, window)
     close()
   }
 
   const handleDeleteShape = () => {
     const selected = window.multiSelection?.selectedShapes
+    const singleTarget = targetShape || window.currentShape
     const targets = selected?.size
       ? Array.from(selected)
-      : (targetShape || window.currentShape ? [targetShape || window.currentShape] : [])
+      : (singleTarget ? [singleTarget] : [])
     if (!targets.length) { close(); return }
     if (typeof window.__requestLinkedShapeDeletion === 'function') {
-      const warningOpened = window.__requestLinkedShapeDeletion(targets, performDeleteShape)
+      const warningOpened = window.__requestLinkedShapeDeletion(targets, () => performDeleteShape(singleTarget))
       if (warningOpened) {
         close()
         return
       }
     }
-    performDeleteShape()
+    performDeleteShape(singleTarget)
   }
 
   const handleDuplicate = () => {

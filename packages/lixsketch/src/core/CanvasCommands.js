@@ -906,6 +906,92 @@ export function flipSelection(axis, win, explicitTargets = null) {
     return flipped;
 }
 
+/**
+ * Delete a single shape consistently across keyboard shortcuts and context menus.
+ * Preserves regular-frame child snapshots (including nested sub-frames), outer
+ * parent-frame membership for undo/redo, diagram-frame teardown, and attachments.
+ */
+export function deleteSingleShape(shape, win) {
+    const w = getWin(win);
+    if (!shape) return false;
+
+    const shapes = w.shapes;
+    const isFrame = shape.shapeName === 'frame';
+    const isDiagramFrame = isFrame && !!shape._diagramType;
+
+    // Capture stacking order and outer frame membership before detaching.
+    const idx = Array.isArray(shapes) ? shapes.indexOf(shape) : -1;
+    const parentFrame = shape.parentFrame || null;
+    const frameIndex = parentFrame && Array.isArray(parentFrame.containedShapes)
+        ? parentFrame.containedShapes.indexOf(shape)
+        : -1;
+
+    // Issue #24 bug #7: regular (non-diagram) frames orphan children back to
+    // the SVG root and keep child references in childSnapshot for undo/redo.
+    let childSnapshot = null;
+    if (isFrame && !isDiagramFrame) {
+        childSnapshot = [...(shape.containedShapes || [])];
+        for (const child of childSnapshot) {
+            if (!child || child === shape) continue;
+            const el = child.group || child.element;
+            if (el) {
+                if (shape.clipGroup && el.parentNode === shape.clipGroup) {
+                    shape.clipGroup.removeChild(el);
+                }
+                if (w.svg && el.parentNode !== w.svg) w.svg.appendChild(el);
+            }
+            if (child.shapeName === 'frame' && child.clipGroup) {
+                if (shape.clipGroup && child.clipGroup.parentNode === shape.clipGroup) {
+                    shape.clipGroup.removeChild(child.clipGroup);
+                }
+                if (w.svg && child.clipGroup.parentNode !== w.svg) w.svg.appendChild(child.clipGroup);
+            }
+            child.parentFrame = null;
+            delete child.isBeingMovedByFrame;
+        }
+        shape.containedShapes = [];
+    }
+
+    if (typeof w.cleanupAttachments === 'function') {
+        w.cleanupAttachments(shape);
+    }
+    if (parentFrame && typeof parentFrame.removeShapeFromFrame === 'function') {
+        parentFrame.removeShapeFromFrame(shape);
+    }
+
+    if (isFrame && !isDiagramFrame) {
+        if (shape.group && shape.group.parentNode) shape.group.parentNode.removeChild(shape.group);
+        if (shape.clipGroup && shape.clipGroup.parentNode) shape.clipGroup.parentNode.removeChild(shape.clipGroup);
+        if (shape.clipPath && shape.clipPath.parentNode) shape.clipPath.parentNode.removeChild(shape.clipPath);
+    } else if (isDiagramFrame && typeof shape.destroy === 'function') {
+        shape.destroy();
+    } else {
+        const el = shape.group || shape.element;
+        if (el && el.parentNode) el.parentNode.removeChild(el);
+        if (isDiagramFrame) {
+            if (shape.clipGroup && shape.clipGroup.parentNode) shape.clipGroup.parentNode.removeChild(shape.clipGroup);
+            if (shape.clipPath && shape.clipPath.parentNode) shape.clipPath.parentNode.removeChild(shape.clipPath);
+        }
+    }
+
+    if (Array.isArray(shapes)) {
+        const currentIdx = shapes.indexOf(shape);
+        if (currentIdx !== -1) shapes.splice(currentIdx, 1);
+    }
+
+    if (typeof w.pushDeleteAction === 'function') {
+        w.pushDeleteAction(shape, {
+            shapeIndex: idx,
+            ...(childSnapshot ? { childSnapshot } : {}),
+            ...(parentFrame ? { parentFrame, ...(frameIndex >= 0 ? { frameIndex } : {}) } : {}),
+        });
+    }
+
+    if (w.currentShape === shape) w.currentShape = null;
+    if (typeof w.disableAllSideBars === 'function') w.disableAllSideBars();
+    return true;
+}
+
 export function initCanvasCommands() {
     if (typeof window === 'undefined') return;
     window.__canvasCommands = {
@@ -927,6 +1013,7 @@ export function initCanvasCommands() {
         beginAppearanceEdit: () => beginAppearanceEdit(window),
         previewAppearance: (changes) => previewAppearance(changes, window),
         commitAppearanceEdit: () => commitAppearanceEdit(window),
+        deleteSingleShape: (shape) => deleteSingleShape(shape || window.currentShape, window),
         duplicate: (options) => (typeof window.duplicateSelected === 'function' ? window.duplicateSelected(options) : []),
     };
 }

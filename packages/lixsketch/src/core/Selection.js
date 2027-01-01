@@ -1961,6 +1961,12 @@ function deleteSelectedShapes({ confirmReset = true } = {}) {
                     }
                     if (window.svg && el.parentNode !== window.svg) window.svg.appendChild(el);
                 }
+                if (child.shapeName === 'frame' && child.clipGroup) {
+                    if (shape.clipGroup && child.clipGroup.parentNode === shape.clipGroup) {
+                        shape.clipGroup.removeChild(child.clipGroup);
+                    }
+                    if (window.svg && child.clipGroup.parentNode !== window.svg) window.svg.appendChild(child.clipGroup);
+                }
                 child.parentFrame = null;
                 delete child.isBeingMovedByFrame;
                 releasedChildren.push(child);
