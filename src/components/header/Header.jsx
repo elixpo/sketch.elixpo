@@ -316,6 +316,7 @@ export default function Header() {
   const menuOpen = useUIStore((s) => s.menuOpen)
   const toggleCommandPalette = useUIStore((s) => s.toggleCommandPalette)
   const toggleSaveModal = useUIStore((s) => s.toggleSaveModal)
+  const presentationMode = useUIStore((s) => s.presentationMode)
   const viewMode = useSketchStore((s) => s.viewMode)
   const zenMode = useSketchStore((s) => s.zenMode)
   const isAuthenticated = useAuthStore((s) => s.isAuthenticated)
@@ -361,6 +362,8 @@ export default function Header() {
     void triggerCloudSync()
     showToast('Workspace name updated', { tone: 'success', duration: 1800 })
   }
+
+  if (presentationMode) return null
 
   // View mode or Zen mode: only show the menu button floating in top-right
   if (viewMode || zenMode) {

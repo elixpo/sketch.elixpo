@@ -31,6 +31,7 @@ import IconPropertiesSidebar from './components/sidebars/IconPropertiesSidebar.j
 import MultiSelectActions from './components/canvas/MultiSelectActions.jsx';
 import ContextMenu from './components/canvas/ContextMenu.jsx';
 import FindBar from './components/canvas/FindBar.jsx';
+import PresentationHUD from './components/canvas/PresentationHUD.jsx';
 import ImageSourcePicker from './components/canvas/ImageSourcePicker.jsx';
 import CanvasLoadingOverlay from './components/canvas/CanvasLoadingOverlay.jsx';
 import CommandPalette from './components/modals/CommandPalette.jsx';
@@ -61,6 +62,7 @@ export default function LixSketchCanvas({
   const lastSceneJsonRef = useRef('');
   const debounceRef = useRef(null);
   const [bootstrapped, setBootstrapped] = useState(false);
+  const presentationMode = useUIStore((s) => s.presentationMode);
 
   // Re-route engine image uploads through the host before any user action.
   useEffect(() => {
@@ -241,12 +243,14 @@ export default function LixSketchCanvas({
       <WebEmbedModal />
       <ContextMenu />
       <FindBar />
+      <PresentationHUD />
       <ImageSourcePicker />
       <CanvasLoadingOverlay />
 
       {/* Floating header — menu trigger + command center. Hosts can
           hide this strip by setting CSS `.lixsketch-floating-header { display: none }`
           if they render their own chrome (blogs.elixpo's CanvasSubpage does). */}
+      {!presentationMode && (
       <div className="lixsketch-floating-header absolute top-2 right-2 z-[1000] flex items-center gap-1.5 font-[lixFont]">
         <button
           type="button"
@@ -281,6 +285,7 @@ export default function LixSketchCanvas({
           <i className="bx bx-menu text-base" />
         </button>
       </div>
+      )}
 
       {/* Save toast — same look as the standalone product. Hidden by
           default; Ctrl+S flips the `hidden` class on/off. */}

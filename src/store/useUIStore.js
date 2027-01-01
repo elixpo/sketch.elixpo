@@ -226,6 +226,13 @@ const useUIStore = create((set, get) => ({
     set((s) => ({ findBarOpen: !s.findBarOpen })),
   closeFindBar: () =>
     set({ findBarOpen: false }),
+  presentationMode: false,
+  openPresentationMode: () =>
+    set({ presentationMode: true }),
+  closePresentationMode: () =>
+    set({ presentationMode: false }),
+  togglePresentationMode: () =>
+    set((s) => ({ presentationMode: !s.presentationMode })),
   toggleCanvasProperties: () =>
     set((s) => ({ canvasPropertiesOpen: !s.canvasPropertiesOpen })),
   toggleImageGenerateModal: () =>
@@ -233,7 +240,7 @@ const useUIStore = create((set, get) => ({
   closeImageGenerateModal: () =>
     set({ imageGenerateModalOpen: false }),
   closeAllModals: () =>
-    set({ saveModalOpen: false, aiModalOpen: false, commandPaletteOpen: false, exportImageModalOpen: false, findBarOpen: false, canvasPropertiesOpen: false, imageGenerateModalOpen: false }),
+    set({ saveModalOpen: false, aiModalOpen: false, commandPaletteOpen: false, exportImageModalOpen: false, findBarOpen: false, canvasPropertiesOpen: false, imageGenerateModalOpen: false, presentationMode: false }),
 
   // --- Menu ---
   menuOpen: false,

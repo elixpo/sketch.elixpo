@@ -69,6 +69,7 @@ export default function Toolbar() {
   const toolLock = useSketchStore((s) => s.toolLock)
   const toggleToolLock = useSketchStore((s) => s.toggleToolLock)
   const toggleAIModal = useUIStore((s) => s.toggleAIModal)
+  const presentationMode = useUIStore((s) => s.presentationMode)
   const [moreOpen, setMoreOpen] = useState(false)
   const [lastMoreItem, setLastMoreItem] = useState(null)
   const moreRef = useRef(null)
@@ -95,6 +96,8 @@ export default function Toolbar() {
   useEffect(() => {
     setMoreOpen(false)
   }, [activeTool, viewMode])
+
+  if (presentationMode) return null
 
   return (
     <>

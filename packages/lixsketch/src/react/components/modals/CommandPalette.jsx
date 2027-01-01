@@ -3,11 +3,14 @@
 import { useState, useEffect, useRef } from 'react'
 import useUIStore from '../../store/useUIStore'
 import useSketchStore, { TOOLS } from '../../store/useSketchStore'
+import { showToast } from '../../utils/toast'
+import { requestPresentationStart } from '../../../core/PresentationMode.js'
 
 const CANVAS_COMMANDS = [
   // --- App ---
   { label: 'Icon library', icon: 'bx-wink-smile', section: 'App', shortcut: 'I', action: 'tool:icon' },
   { label: 'Find on canvas', icon: 'bx-search', section: 'App', shortcut: 'Ctrl+F', action: 'findOnCanvas' },
+  { label: 'Present slides', icon: 'bx-slideshow', section: 'App', shortcut: 'Alt+P', action: 'startPresentation' },
   { label: 'Toggle theme', icon: 'bx-sun', section: 'App', action: 'toggleTheme' },
 
   // --- Export ---
@@ -294,6 +297,11 @@ export default function CommandPalette() {
       }
       case 'findOnCanvas':
         useUIStore.getState().toggleFindBar()
+        break
+      case 'startPresentation':
+        requestPresentationStart(useUIStore, {
+          onEmpty: () => showToast('Add at least one Frame (F) to present slides', { tone: 'info' }),
+        })
         break
       case 'aiModal':
         useUIStore.getState().toggleAIModal()

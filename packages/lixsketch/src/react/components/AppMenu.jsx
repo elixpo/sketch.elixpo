@@ -8,6 +8,8 @@ import { useAuthStore } from '../hooks/inertStores'
 import { triggerCloudSync } from '../hooks/inertStores'
 import { useTranslation } from '../hooks/useTranslation'
 import { CANVAS_BACKGROUNDS } from '../utils/canvasBackgrounds'
+import { showToast } from '../utils/toast'
+import { requestPresentationStart } from '../../core/PresentationMode.js'
 
 function DangerWarningDialog({ action, workspaceName, onCancel, onConfirm }) {
   useEffect(() => {
@@ -191,6 +193,17 @@ export default function AppMenu() {
     { label: t('menu.saveShare'), icon: 'bx-save', shortcut: 'Ctrl+Shift+S', onClick: () => { toggleSaveModal(); closeMenu() } },
     { label: t('menu.exportImage'), icon: 'bx-image', shortcut: 'Ctrl+Shift+E', onClick: () => { toggleExportImageModal(); closeMenu() } },
     { label: t('menu.findText'), icon: 'bx-search', shortcut: 'Ctrl+F', onClick: () => { useUIStore.getState().toggleFindBar(); closeMenu() } },
+    {
+      label: 'Present slides',
+      icon: 'bx-slideshow',
+      shortcut: 'Alt+P',
+      onClick: () => {
+        closeMenu()
+        requestPresentationStart(useUIStore, {
+          onEmpty: () => showToast('Add at least one Frame (F) to present slides', { tone: 'info' }),
+        })
+      },
+    },
   ]
 
   const openDangerWarning = (action) => {

@@ -38,6 +38,7 @@ import useSceneFileBridge from '@/hooks/useSceneFileBridge'
 import CanvasLoadingOverlay from '@/components/canvas/CanvasLoadingOverlay'
 import ContextMenu from '@/components/canvas/ContextMenu'
 import FindBar from '@/components/canvas/FindBar'
+import PresentationHUD from '@/components/canvas/PresentationHUD'
 import SplitLayout from '@/components/docs/SplitLayout'
 import dynamic from 'next/dynamic'
 import useSketchStore from '@/store/useSketchStore'
@@ -127,6 +128,7 @@ export default function CanvasPage() {
       <WebEmbedModal />
       <ContextMenu />
       <FindBar />
+      <PresentationHUD />
       <CanvasLoadingOverlay />
 
       <div

@@ -1,6 +1,7 @@
 "use client"
 
 import useSketchStore from '@/store/useSketchStore'
+import useUIStore from '@/store/useUIStore'
 import { useCallback } from 'react'
 
 export default function Footer() {
@@ -8,6 +9,7 @@ export default function Footer() {
   const setZoom = useSketchStore((s) => s.setZoom)
   const viewMode = useSketchStore((s) => s.viewMode)
   const zenMode = useSketchStore((s) => s.zenMode)
+  const presentationMode = useUIStore((s) => s.presentationMode)
 
   const zoomPercent = Math.round(zoom * 100)
 
@@ -35,7 +37,7 @@ export default function Footer() {
     if (window.redo) window.redo()
   }, [])
 
-  if (viewMode || zenMode) return null
+  if (viewMode || zenMode || presentationMode) return null
 
   return (
     <div className="absolute bottom-4 right-4 flex items-center gap-2 z-[1000] font-[lixFont]">

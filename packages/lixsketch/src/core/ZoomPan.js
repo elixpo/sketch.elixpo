@@ -166,6 +166,21 @@ window.zoomToSelection = function() {
   if (!zoomToShapes(targets)) window.zoomFit();
 };
 
+// Camera helpers for Presentation Mode slide framing and viewport restore.
+window.__zoomToShapes = zoomToShapes;
+window.__applyViewport = function(zoom, viewBox) {
+  if (
+    !Number.isFinite(zoom) ||
+    !viewBox ||
+    ![viewBox.x, viewBox.y, viewBox.width, viewBox.height].every(Number.isFinite) ||
+    viewBox.width <= 0 ||
+    viewBox.height <= 0
+  ) {
+    return;
+  }
+  applyViewport(zoom, viewBox);
+};
+
 freehandCanvas.addEventListener("wheel", function(e) {
   // Ctrl/Cmd+wheel and trackpad pinch (which browsers report as ctrl+wheel)
   // zoom around the cursor.

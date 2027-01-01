@@ -5,6 +5,7 @@ import useSketchStore, { TOOLS, SHORTCUT_MAP } from '@/store/useSketchStore'
 import useUIStore from '@/store/useUIStore'
 import { showToast } from '@/utils/toast'
 import { layerActionForShortcut, nudgeDeltaForKey } from '@elixpo/lixsketch/src/core/CanvasCommands.js'
+import { requestPresentationStart } from '@elixpo/lixsketch/src/core/PresentationMode.js'
 import { openSceneFilePicker, saveLixSketchFile } from '@/utils/sceneFiles'
 
 export default function useKeyboardShortcuts() {
@@ -300,6 +301,17 @@ export default function useKeyboardShortcuts() {
         if (key === 'r') {
           e.preventDefault()
           useSketchStore.getState().toggleViewMode()
+          return
+        }
+        if (key === 'p') {
+          e.preventDefault()
+          if (useUIStore.getState().presentationMode) {
+            useUIStore.getState().closePresentationMode()
+          } else {
+            requestPresentationStart(useUIStore, {
+              onEmpty: () => showToast('Add at least one Frame (F) to present slides', { tone: 'info' }),
+            })
+          }
           return
         }
         if (key === 's') {

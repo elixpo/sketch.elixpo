@@ -35,6 +35,7 @@ import useCollaboration from '@/hooks/useCollaboration'
 import CanvasLoadingOverlay from '@/components/canvas/CanvasLoadingOverlay'
 import ContextMenu from '@/components/canvas/ContextMenu'
 import FindBar from '@/components/canvas/FindBar'
+import PresentationHUD from '@/components/canvas/PresentationHUD'
 
 export default function RoomPage() {
   const { roomId } = useParams()
@@ -89,6 +90,7 @@ export default function RoomPage() {
       <WebEmbedModal />
       <ContextMenu />
       <FindBar />
+      <PresentationHUD />
       <CanvasLoadingOverlay />
 
       {/* Quick-save toast */}
