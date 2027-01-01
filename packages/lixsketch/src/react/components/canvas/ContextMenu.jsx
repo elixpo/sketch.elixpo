@@ -6,6 +6,7 @@ import useUIStore from '../../store/useUIStore'
 import { showToast } from '../../utils/toast'
 import AlignDistributeGroup from './AlignDistributeGroup'
 import { DEFAULT_CANVAS_BACKGROUNDS } from '../../utils/canvasBackgrounds'
+import { deleteSingleShape } from '../../../core/CanvasCommands.js'
 
 // ── Helpers ──────────────────────────────────────────────────
 
@@ -275,53 +276,7 @@ export default function ContextMenu() {
     }
     const shape = targetShape || window.currentShape
     if (!shape) { close(); return }
-    const shapes = window.shapes
-
-    // Issue #24 bug #7: frame → orphan children + snapshot for undo
-    // (mirrors deleteSelectedShapes / EngineShortcuts).
-    const isFrame = shape.shapeName === 'frame'
-    const isDiagramFrame = isFrame && !!shape._diagramType
-    let childSnapshot = null
-    if (isFrame && !isDiagramFrame) {
-      childSnapshot = [...(shape.containedShapes || [])]
-      for (const child of childSnapshot) {
-        if (!child || child === shape) continue
-        const el = child.group || child.element
-        if (el) {
-          if (shape.clipGroup && el.parentNode === shape.clipGroup) shape.clipGroup.removeChild(el)
-          if (window.svg && el.parentNode !== window.svg) window.svg.appendChild(el)
-        }
-        child.parentFrame = null
-        delete child.isBeingMovedByFrame
-      }
-      shape.containedShapes = []
-    }
-
-    let idx = -1
-    if (shapes) {
-      idx = shapes.indexOf(shape)
-      if (idx !== -1) shapes.splice(idx, 1)
-    }
-    if (typeof window.cleanupAttachments === 'function') window.cleanupAttachments(shape)
-    if (shape.parentFrame && typeof shape.parentFrame.removeShapeFromFrame === 'function') {
-      shape.parentFrame.removeShapeFromFrame(shape)
-    }
-
-    if (isFrame && !isDiagramFrame) {
-      if (shape.group && shape.group.parentNode) shape.group.parentNode.removeChild(shape.group)
-      if (shape.clipGroup && shape.clipGroup.parentNode) shape.clipGroup.parentNode.removeChild(shape.clipGroup)
-      if (shape.clipPath && shape.clipPath.parentNode) shape.clipPath.parentNode.removeChild(shape.clipPath)
-    } else {
-      const el = shape.group || shape.element
-      if (el && el.parentNode) el.parentNode.removeChild(el)
-    }
-
-    if (typeof window.pushDeleteAction === 'function') {
-      if (childSnapshot) window.pushDeleteAction(shape, { childSnapshot, shapeIndex: idx })
-      else window.pushDeleteAction(shape, { shapeIndex: idx })
-    }
-    window.currentShape = null
-    if (typeof window.disableAllSideBars === 'function') window.disableAllSideBars()
+    deleteSingleShape(shape, window)
     close()
   }
 
