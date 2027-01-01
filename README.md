@@ -197,6 +197,9 @@ Elixpo Accounts client or another key. **Expected result:** every test passes
 and the build finishes without errors. If something asks you for a secret,
 open an issue instead of working around it.
 
+Pull requests also run browser tests, which need a one-time Chromium install.
+See [Tests in CONTRIBUTING.md](CONTRIBUTING.md#tests).
+
 ## Configuration and access
 
 This repository keeps configuration encrypted with SOPS. Applicants do not need
