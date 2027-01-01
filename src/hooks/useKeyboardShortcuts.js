@@ -4,7 +4,7 @@ import { useEffect } from 'react'
 import useSketchStore, { TOOLS, SHORTCUT_MAP } from '@/store/useSketchStore'
 import useUIStore, { hasBlockingModalOpen, hasBlockingStoreModal } from '@/store/useUIStore'
 import { showToast } from '@/utils/toast'
-import { layerActionForShortcut, nudgeDeltaForKey } from '@elixpo/lixsketch/src/core/CanvasCommands.js'
+import { deleteSingleShape, layerActionForShortcut, nudgeDeltaForKey } from '@elixpo/lixsketch/src/core/CanvasCommands.js'
 import { isKeyboardFocusedControl, trackPointerFocus } from '@elixpo/lixsketch/src/EngineShortcuts.js'
 import { openSceneFilePicker, saveLixSketchFile } from '@/utils/sceneFiles'
 
@@ -212,41 +212,7 @@ export default function useKeyboardShortcuts() {
 
         // Single shape delete via engine's currentShape
         if (window.currentShape) {
-          const shape = window.currentShape
-          const shapes = window.shapes
-
-          // Remove from shapes array
-          let idx = -1
-          if (shapes) {
-            idx = shapes.indexOf(shape)
-            if (idx !== -1) shapes.splice(idx, 1)
-          }
-
-          // Cleanup arrow attachments
-          if (typeof window.cleanupAttachments === 'function') {
-            window.cleanupAttachments(shape)
-          }
-
-          // Remove from parent frame
-          if (shape.parentFrame && typeof shape.parentFrame.removeShapeFromFrame === 'function') {
-            shape.parentFrame.removeShapeFromFrame(shape)
-          }
-
-          // Remove from DOM
-          const el = shape.group || shape.element
-          if (el && el.parentNode) {
-            el.parentNode.removeChild(el)
-          }
-
-          // Push undo action
-          if (typeof window.pushDeleteAction === 'function') {
-            window.pushDeleteAction(shape, { shapeIndex: idx })
-          }
-
-          window.currentShape = null
-          if (typeof window.disableAllSideBars === 'function') {
-            window.disableAllSideBars()
-          }
+          deleteSingleShape(window.currentShape, window)
         }
         return
       }

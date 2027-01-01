@@ -166,10 +166,7 @@ describe('delete paths record the position', () => {
   const root = resolve(import.meta.dirname, '../../../..')
   const engine = 'packages/lixsketch/src'
   it.each([
-    'src/hooks/useKeyboardShortcuts.js',
-    'src/components/canvas/ContextMenu.jsx',
-    `${engine}/react/components/canvas/ContextMenu.jsx`,
-    `${engine}/EngineShortcuts.js`,
+    `${engine}/core/CanvasCommands.js`,
     `${engine}/core/Selection.js`,
     ...['arrow', 'circle', 'frame', 'freehand', 'icon', 'image', 'line', 'rectangle']
       .map((tool) => `${engine}/tools/${tool}Tool.js`),
@@ -177,5 +174,16 @@ describe('delete paths record the position', () => {
     const calls = readFileSync(resolve(root, file), 'utf8').match(/pushDeleteAction\([^)]*\)/g)
     expect(calls?.length).toBeGreaterThan(0)
     for (const call of calls) expect(call).toContain('shapeIndex: idx')
+  })
+
+  it.each([
+    'src/hooks/useKeyboardShortcuts.js',
+    'src/components/canvas/ContextMenu.jsx',
+    `${engine}/react/components/canvas/ContextMenu.jsx`,
+    `${engine}/EngineShortcuts.js`,
+  ])('%s delegates single-shape deletion to deleteSingleShape', (file) => {
+    const source = readFileSync(resolve(root, file), 'utf8')
+    expect(source).toMatch(/import\s*\{[^}]*\bdeleteSingleShape\b[^}]*\}\s*from/)
+    expect(source).toMatch(/deleteSingleShape\([^)]*window\)/)
   })
 })

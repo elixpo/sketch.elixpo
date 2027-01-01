@@ -1693,6 +1693,12 @@ export function redo() {
                         }
                         if (el.parentNode !== svg) svg.appendChild(el);
                     }
+                    if (child.shapeName === 'frame' && child.clipGroup && svg) {
+                        if (action.shape.clipGroup && child.clipGroup.parentNode === action.shape.clipGroup) {
+                            action.shape.clipGroup.removeChild(child.clipGroup);
+                        }
+                        if (child.clipGroup.parentNode !== svg) svg.appendChild(child.clipGroup);
+                    }
                     child.parentFrame = null;
                     delete child.isBeingMovedByFrame;
                 }
