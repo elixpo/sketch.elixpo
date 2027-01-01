@@ -2,6 +2,7 @@
 import { getThemeForeground as getThemeStroke } from '../utils/themeColors.js';
 // Freehand tool event handlers - extracted from canvasStroke.js
 import { pushCreateAction, pushDeleteAction, pushOptionsChangeAction, pushTransformAction, pushFrameAttachmentAction } from '../core/UndoRedo.js';
+import { shouldHandleToolDelete } from '../EngineShortcuts.js';
 import { updateAttachedArrows as updateArrowsForShape, cleanupAttachments } from './arrowTool.js';
 import { calculateSnap, clearSnapGuides } from '../core/SnapGuides.js';
 
@@ -126,7 +127,8 @@ function deleteCurrentShape() {
 }
 
 document.addEventListener('keydown', (e) => {
-    if (e.key === 'Delete' && currentShape && currentShape.shapeName === 'freehandStroke') {
+    if (!shouldHandleToolDelete(e)) return;
+    if (currentShape && currentShape.shapeName === 'freehandStroke') {
         deleteCurrentShape();
     }
 });

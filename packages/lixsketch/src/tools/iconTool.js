@@ -1,6 +1,7 @@
 /* eslint-disable */
 // Icon tool event handlers - extracted from icons.js
 import { pushCreateAction, pushDeleteAction, pushTransformAction, pushFrameAttachmentAction } from '../core/UndoRedo.js';
+import { shouldHandleToolDelete } from '../EngineShortcuts.js';
 import { updateAttachedArrows as updateArrowsForShape, cleanupAttachments } from './arrowTool.js';
 import { registerRotationAnchor } from '../core/ScreenSpaceControls.js';
 
@@ -1166,7 +1167,8 @@ function deleteCurrentIcon() {
 }
 
 document.addEventListener('keydown', (e) => {
-    if (e.key === 'Delete' && selectedIcon) {
+    if (!shouldHandleToolDelete(e)) return;
+    if (selectedIcon) {
         deleteCurrentIcon();
     }
 });

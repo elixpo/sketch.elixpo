@@ -2,6 +2,7 @@
 import { getThemeForeground as getThemeStroke } from '../utils/themeColors.js';
 // Arrow tool event handlers - extracted from drawArrow.js
 import { pushCreateAction, pushDeleteAction, pushOptionsChangeAction, pushTransformAction, pushFrameAttachmentAction, beginUndoBatch, endUndoBatch } from '../core/UndoRedo.js';
+import { shouldHandleToolDelete } from '../EngineShortcuts.js';
 import { calculateSnap, clearSnapGuides } from '../core/SnapGuides.js';
 import { snapToAngle } from '../core/DrawConstraints.js';
 import { normalizeArrowhead } from '../core/ArrowHeads.js';
@@ -67,7 +68,8 @@ function deleteCurrentShape() {
 }
 
 document.addEventListener('keydown', (e) => {
-    if (e.key === 'Delete' && currentShape && currentShape.shapeName === 'arrow') {
+    if (!shouldHandleToolDelete(e)) return;
+    if (currentShape && currentShape.shapeName === 'arrow') {
         deleteCurrentShape();
     }
 });

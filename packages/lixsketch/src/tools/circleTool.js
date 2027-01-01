@@ -2,6 +2,7 @@
 import { getThemeForeground as getThemeStroke } from '../utils/themeColors.js';
 // Circle tool event handlers - extracted from drawCircle.js
 import { pushCreateAction, pushDeleteAction, pushOptionsChangeAction, pushTransformAction, pushFrameAttachmentAction } from '../core/UndoRedo.js';
+import { shouldHandleToolDelete } from '../EngineShortcuts.js';
 import { cleanupAttachments } from './arrowTool.js';
 import { calculateSnap, clearSnapGuides } from '../core/SnapGuides.js';
 import { constrainToSquare } from '../core/DrawConstraints.js';
@@ -67,7 +68,8 @@ function deleteCurrentShape() {
 }
 
 document.addEventListener('keydown', (e) => {
-    if (e.key === 'Delete' && currentShape && currentShape.shapeName === 'circle') {
+    if (!shouldHandleToolDelete(e)) return;
+    if (currentShape && currentShape.shapeName === 'circle') {
         deleteCurrentShape();
     }
 });
