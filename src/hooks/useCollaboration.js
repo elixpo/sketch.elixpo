@@ -134,10 +134,12 @@ export default function useCollaboration(roomId) {
       return key
     }
 
-    // Wait for engine to be ready
+    // Wait for the engine to be able to draw a scene. __sketchStoreApi is set
+    // before the engine loads, so on its own it lets the room's snapshot arrive
+    // while there is nothing to render it.
     const waitForEngine = () => {
       if (disposed) return
-      if (window.__sketchStoreApi && roomGuestKeyReady) {
+      if (window.__sketchStoreApi && window.__sceneSerializer && roomGuestKeyReady) {
         connect()
       } else {
         engineWaitTimer = setTimeout(waitForEngine, 200)
