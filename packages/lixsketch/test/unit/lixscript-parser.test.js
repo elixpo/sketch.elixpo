@@ -228,4 +228,77 @@ describe('LixScriptParser', () => {
     expect(result.errors[2].message).toContain('$nope')
     expect(result.errors[3].message).toContain('Division by zero')
   })
+
+  it('resolves deferred coordinate refs on lines and arrows', () => {
+    const result = parseLixScript(`
+      rect a at 10, 20 size 100x50
+      line l from a.right + 20, a.bottom to 300, 100
+      arrow arr from a.centerX, a.top - 10 to a.right, a.centerY
+    `)
+    const refErrors = []
+    resolveShapeRefs(result.shapes, refErrors)
+
+    expect(result.errors).toEqual([])
+    expect(refErrors).toEqual([])
+    expect(result.shapes[1]).toMatchObject({
+      from: { x: 130, y: 70 },
+      to: { x: 300, y: 100 },
+    })
+    expect(result.shapes[2]).toMatchObject({
+      from: { x: 60, y: 10 },
+      to: { x: 110, y: 45 },
+    })
+  })
+
+  it('resolves deferred width/height refs and full arithmetic expressions over shape props', () => {
+    const result = parseLixScript(`
+      rect a at 10, 20 size 100x50
+      rect b at a.width * 2, a.height + 10 size a.width x a.height
+      rect c at b.right + 15, b.y size 40x20
+    `)
+    const refErrors = []
+    resolveShapeRefs(result.shapes, refErrors)
+
+    expect(result.errors).toEqual([])
+    expect(refErrors).toEqual([])
+    expect(result.shapes[1]).toMatchObject({
+      x: 200,
+      y: 60,
+      width: 100,
+      height: 50,
+    })
+    expect(result.shapes[2]).toMatchObject({
+      x: 315,
+      y: 60,
+      width: 40,
+      height: 20,
+    })
+  })
+
+  it('reports errors for missing shape refs, unknown properties, and cycles instead of silently zeroing', () => {
+    const missing = parseLixScript('rect a at missing.right + 10, 20 size 100x50')
+    const missingErrors = []
+    resolveShapeRefs(missing.shapes, missingErrors)
+    expect(missingErrors).toHaveLength(1)
+    expect(missingErrors[0].line).toBe(1)
+    expect(missingErrors[0].message).toContain('missing.right')
+
+    const bogus = parseLixScript(`
+      rect a at 10, 20 size 100x50
+      rect b at a.bogus, 20 size 100x50
+    `)
+    const bogusErrors = []
+    resolveShapeRefs(bogus.shapes, bogusErrors)
+    expect(bogusErrors).toHaveLength(1)
+    expect(bogusErrors[0].line).toBe(3)
+    expect(bogusErrors[0].message).toContain('bogus')
+
+    const cycle = parseLixScript(`
+      rect a at b.x, 0 size 10x10
+      rect b at a.x, 0 size 10x10
+    `)
+    const cycleErrors = []
+    resolveShapeRefs(cycle.shapes, cycleErrors)
+    expect(cycleErrors).toHaveLength(2)
+  })
 })
