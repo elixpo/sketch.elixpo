@@ -122,7 +122,7 @@ function serializeShapeGeometry(shape, visited, context) {
                 height: shape.height,
                 ...serializeContainerLabel(shape),
                 rotation: shape.rotation,
-                options: cloneOptions(shape.options)
+                options: shapeOptions(shape)
             };
 
         case 'circle':
@@ -134,7 +134,7 @@ function serializeShapeGeometry(shape, visited, context) {
                 ry: shape.ry,
                 ...serializeContainerLabel(shape),
                 rotation: shape.rotation,
-                options: cloneOptions(shape.options)
+                options: shapeOptions(shape)
             };
 
         case 'line':
@@ -144,7 +144,7 @@ function serializeShapeGeometry(shape, visited, context) {
                 endPoint: { x: shape.endPoint.x, y: shape.endPoint.y },
                 controlPoint: shape.controlPoint ? { x: shape.controlPoint.x, y: shape.controlPoint.y } : null,
                 isCurved: shape.isCurved || false,
-                options: cloneOptions(shape.options),
+                options: shapeOptions(shape),
                 ...serializeLineArrowheads(shape),
             };
 
