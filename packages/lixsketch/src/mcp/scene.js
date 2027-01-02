@@ -1,3 +1,4 @@
+import { patchTextMarkup, readTextStyle } from './textMarkup.js';
 import { readArrowheads } from '../core/ArrowHeads.js';
 import { extractMarkupText, getSceneBounds, shapeBounds } from '../core/SceneAccessibilityModel.js';
 
@@ -210,7 +211,9 @@ function applyShapeChanges(shape, changes) {
     const text = changes.text ?? shape.mcpText ?? extractMarkupText(shape.groupHTML, { preserveLines: true });
     const groupId = changes.groupId !== undefined ? changes.groupId : shape.groupId;
     const parentFrame = changes.parentFrame !== undefined ? changes.parentFrame : shape.parentFrame;
-    return { ...shape, ...createTextShape({ x: changes.x ?? shape.x, y: changes.y ?? shape.y, rotation: changes.rotation ?? shape.rotation, text, fontSize: changes.fontSize ?? shape.mcpFontSize, color: changes.color ?? shape.mcpColor, fontFamily: changes.fontFamily ?? shape.mcpFontFamily }, shape.shapeID), groupId, parentFrame };
+    const style = readTextStyle(shape.groupHTML);
+    const normalized = createTextShape({ x: changes.x ?? shape.x, y: changes.y ?? shape.y, rotation: changes.rotation ?? shape.rotation, text, fontSize: changes.fontSize ?? shape.mcpFontSize ?? style.fontSize, color: changes.color ?? shape.mcpColor ?? style.color, fontFamily: changes.fontFamily ?? shape.mcpFontFamily ?? style.fontFamily }, shape.shapeID);
+    return { ...shape, ...normalized, groupHTML: patchTextMarkup(shape.groupHTML, shape, changes, normalized), groupId, parentFrame };
   }
   const copy = { ...clone(shape), ...clone(changes), shapeID: shape.shapeID, type: shape.type };
   if (changes.options) copy.options = { ...(shape.options || {}), ...normalizeOptions({ ...(shape.options || {}), ...changes.options }) };
