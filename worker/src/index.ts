@@ -1,4 +1,4 @@
-import { actorOwnsScene, resolveWorkspaceActor } from './workspaceAuth';
+import { actorOwnsScene, resolveWorkspaceActor, type WorkspaceActor } from './workspaceAuth';
 export { RoomDurableObject } from './RoomDurableObject';
 
 export interface Env {
@@ -1145,31 +1145,52 @@ function isDocRateLimited(key: string): boolean {
   return false;
 }
 
-// Verify the caller owns this canvas. We mirror scenes' existing model:
-// the scene's `created_by` is the source of truth; first save claims it.
+// Verify the caller owns this canvas using verified credentials (session bearer
+// token or per-browser guest secret), never a client-supplied id alone.
 async function authorizeCanvasOwner(
+  request: Request,
   env: Env,
   sessionId: string,
-  callerId: string | undefined,
-): Promise<{ ok: true; ownerType: 'user' | 'guest'; firstWrite: boolean } | { ok: false; status: number; error: string }> {
+  claimedGuestId: string | undefined,
+): Promise<
+  | { ok: true; actor: WorkspaceActor; ownerType: 'user' | 'guest'; firstWrite: boolean }
+  | { ok: false; status: number; error: string; message: string }
+> {
+  const actor = await resolveWorkspaceActor(request, env, claimedGuestId);
+  if (!actor) {
+    return {
+      ok: false,
+      status: 401,
+      error: 'UNAUTHORIZED',
+      message: 'Sign in or provide a valid guest session',
+    };
+  }
+
   const scene = await env.DB.prepare(
-    `SELECT created_by, owner_type FROM scenes WHERE session_id = ?`
-  ).bind(sessionId).first<{ created_by: string | null; owner_type: string }>();
+    `SELECT id, created_by, owner_type, guest_secret_hash FROM scenes WHERE session_id = ?`
+  ).bind(sessionId).first<{
+    id: string;
+    created_by: string | null;
+    owner_type: string;
+    guest_secret_hash: string | null;
+  }>();
 
-  // If the scene doesn't exist yet, allow the doc save — first canvas
-  // save will land shortly and claim ownership. (The scene autosave
-  // creates the row very early.)
+  // Require an existing scene row so no actor can pre-claim an uncreated
+  // sessionId's document or layout before the workspace owner saves it.
   if (!scene) {
-    return { ok: true, ownerType: callerId && !callerId.startsWith('guest-') ? 'user' : 'guest', firstWrite: true };
+    return { ok: false, status: 404, error: 'NOT_FOUND', message: 'Workspace not found' };
   }
 
-  // If the scene has an owner, the caller must match it.
-  if (scene.created_by) {
-    if (!callerId || callerId !== scene.created_by) {
-      return { ok: false, status: 403, error: 'Unauthorized — not the canvas owner' };
-    }
+  const { owns, claim } = actorOwnsScene(actor, scene);
+  if (!owns) {
+    return { ok: false, status: 403, error: 'FORBIDDEN', message: 'You do not own this workspace' };
   }
-  return { ok: true, ownerType: (scene.owner_type as 'user' | 'guest') || 'guest', firstWrite: false };
+  if (claim) {
+    await env.DB.prepare(
+      `UPDATE scenes SET guest_secret_hash = ? WHERE id = ? AND guest_secret_hash IS NULL`
+    ).bind(actor.secretHash, scene.id).run();
+  }
+  return { ok: true, actor, ownerType: (scene.owner_type as 'user' | 'guest') || actor.type, firstWrite: false };
 }
 
 async function handleCanvasDocSave(request: Request, env: Env): Promise<Response> {
@@ -1193,8 +1214,8 @@ async function handleCanvasDocSave(request: Request, env: Env): Promise<Response
       return json({ error: 'DOC_TOO_LARGE', limit: DOC_SIZE_LIMIT_BYTES, size: sizeBytes }, 413);
     }
 
-    const auth = await authorizeCanvasOwner(env, body.sessionId, body.createdBy);
-    if (!auth.ok) return json({ error: auth.error }, auth.status);
+    const auth = await authorizeCanvasOwner(request, env, body.sessionId, body.createdBy);
+    if (!auth.ok) return json({ error: auth.error, message: auth.message }, auth.status);
 
     if (isDocRateLimited(body.sessionId)) {
       return json({ error: 'RATE_LIMITED', message: 'Too many doc saves; try again shortly.' }, 429);
@@ -1215,15 +1236,21 @@ async function handleCanvasDocSave(request: Request, env: Env): Promise<Response
       }
     }
 
-    await env.DB.prepare(
+    const upsert = await env.DB.prepare(
       `INSERT INTO canvas_docs (session_id, encrypted_data, created_by, client_id, size_bytes, updated_at)
        VALUES (?, ?, ?, ?, ?, datetime('now'))
        ON CONFLICT(session_id) DO UPDATE SET
          encrypted_data = excluded.encrypted_data,
+         created_by = COALESCE(canvas_docs.created_by, excluded.created_by),
          client_id = excluded.client_id,
          size_bytes = excluded.size_bytes,
-         updated_at = datetime('now')`
-    ).bind(body.sessionId, body.encryptedData, body.createdBy || null, body.clientId || null, sizeBytes).run();
+         updated_at = datetime('now')
+       WHERE canvas_docs.created_by IS NULL OR canvas_docs.created_by = excluded.created_by`
+    ).bind(body.sessionId, body.encryptedData, auth.actor.id, body.clientId || null, sizeBytes).run();
+
+    if (!upsert.meta?.changes) {
+      return json({ error: 'FORBIDDEN', message: 'You do not own this workspace' }, 403);
+    }
 
     // Read back the updated_at so the client can use it for next-write
     // concurrency check.
@@ -1244,8 +1271,8 @@ async function handleCanvasDocLoad(request: Request, env: Env): Promise<Response
     const callerId = url.searchParams.get('callerId') || undefined;
     if (!sessionId) return json({ error: 'Missing sessionId' }, 400);
 
-    const auth = await authorizeCanvasOwner(env, sessionId, callerId);
-    if (!auth.ok) return json({ error: auth.error }, auth.status);
+    const auth = await authorizeCanvasOwner(request, env, sessionId, callerId);
+    if (!auth.ok) return json({ error: auth.error, message: auth.message }, auth.status);
 
     const row = await env.DB.prepare(
       `SELECT cd.encrypted_data, cd.updated_at, cd.client_id, s.layout_mode
@@ -1283,8 +1310,8 @@ async function handleCanvasLayoutSave(request: Request, env: Env): Promise<Respo
     if (!body.sessionId || !['canvas', 'split', 'docs'].includes(body.layoutMode)) {
       return json({ error: 'Invalid sessionId or layoutMode' }, 400);
     }
-    const auth = await authorizeCanvasOwner(env, body.sessionId, body.createdBy);
-    if (!auth.ok) return json({ error: auth.error }, auth.status);
+    const auth = await authorizeCanvasOwner(request, env, body.sessionId, body.createdBy);
+    if (!auth.ok) return json({ error: auth.error, message: auth.message }, auth.status);
 
     await env.DB.prepare(
       `UPDATE scenes SET layout_mode = ? WHERE session_id = ?`
