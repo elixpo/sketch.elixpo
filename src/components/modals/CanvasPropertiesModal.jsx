@@ -1,6 +1,6 @@
 "use client"
 
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useRef } from 'react'
 import useUIStore from '@/store/useUIStore'
 import useSketchStore from '@/store/useSketchStore'
 import useAuthStore from '@/store/useAuthStore'
@@ -141,13 +141,24 @@ export default function CanvasPropertiesModal() {
     })
   }, [isOpen])
 
+  const closeButtonRef = useRef(null)
+  const previousFocusRef = useRef(null)
+
   useEffect(() => {
     if (!isOpen) return
+    previousFocusRef.current = document.activeElement
+    closeButtonRef.current?.focus()
     const handleKey = (e) => {
       if (e.key === 'Escape') toggle()
     }
     document.addEventListener('keydown', handleKey)
-    return () => document.removeEventListener('keydown', handleKey)
+    return () => {
+      document.removeEventListener('keydown', handleKey)
+      if (previousFocusRef.current && typeof previousFocusRef.current.focus === 'function') {
+        previousFocusRef.current.focus()
+      }
+      previousFocusRef.current = null
+    }
   }, [isOpen, toggle])
 
   if (!isOpen) return null
@@ -166,6 +177,9 @@ export default function CanvasPropertiesModal() {
       <div className="absolute inset-0 bg-black/60 backdrop-blur-sm" />
 
       <div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="canvas-properties-title"
         className="relative bg-surface-card border border-border-light rounded-2xl w-[640px] max-w-[94vw] mx-4 max-h-[85vh] overflow-y-auto docs-scroll"
         onClick={(e) => e.stopPropagation()}
       >
@@ -173,9 +187,11 @@ export default function CanvasPropertiesModal() {
         <div className="flex items-center justify-between px-5 pt-4 pb-2">
           <div className="flex items-center gap-2">
             <i className="bx bx-info-circle text-lg text-accent-blue" aria-hidden="true" />
-            <h2 className="text-text-primary text-sm font-medium">Canvas Properties</h2>
+            <h2 id="canvas-properties-title" className="text-text-primary text-sm font-medium">Canvas Properties</h2>
           </div>
           <button
+            ref={closeButtonRef}
+            type="button"
             onClick={toggle}
             className="w-7 h-7 flex items-center justify-center rounded-lg text-text-muted hover:text-text-primary hover:bg-surface-hover cursor-pointer transition-all duration-200"
             aria-label="Close">
@@ -232,6 +248,7 @@ export default function CanvasPropertiesModal() {
             <div className="flex items-center justify-between mb-2">
               <p className="text-text-dim text-[10px] uppercase tracking-wider">Document</p>
               <button
+                type="button"
                 onClick={() => triggerDocCloudSync()}
                 title="Force sync the doc to cloud"
                 className="text-[10px] text-accent-blue hover:text-accent-blue-hover px-1.5 py-0.5 rounded hover:bg-accent-blue/10 cursor-pointer transition-all duration-200"
@@ -241,7 +258,11 @@ export default function CanvasPropertiesModal() {
             </div>
 
             {/* Layout mode pill toggle */}
-            <div className="flex items-center gap-1 bg-surface/60 border border-border-light rounded-lg p-0.5 mb-2">
+            <div
+              role="group"
+              aria-label="Layout mode"
+              className="flex items-center gap-1 bg-surface/60 border border-border-light rounded-lg p-0.5 mb-2"
+            >
               {[
                 { key: 'canvas', icon: 'bx-pen', label: 'Canvas' },
                 { key: 'split', icon: 'bx-layout', label: 'Split' },
@@ -251,6 +272,8 @@ export default function CanvasPropertiesModal() {
                 return (
                   <button
                     key={m.key}
+                    type="button"
+                    aria-pressed={active}
                     onClick={() => handleSetLayout(m.key)}
                     className={`flex-1 flex items-center justify-center gap-1 h-6 rounded-md text-[10.5px] transition-all duration-150 ${
                       active
@@ -292,7 +315,7 @@ export default function CanvasPropertiesModal() {
           <div className="p-3 rounded-xl border border-border-light bg-surface/50">
             <p className="text-text-dim text-[10px] uppercase tracking-wider mb-2">Sync Status</p>
             <div className="flex items-center gap-2 py-1.5">
-              <span className={`w-2 h-2 rounded-full ${
+              <span aria-hidden="true" className={`w-2 h-2 rounded-full ${
                 saveStatus === 'cloud' ? 'bg-green-400' :
                 saveStatus === 'local' ? 'bg-yellow-400' :
                 'bg-text-dim'
@@ -318,7 +341,7 @@ export default function CanvasPropertiesModal() {
             {collabConnected ? (
               <>
                 <div className="flex items-center gap-2 py-1.5">
-                  <span className="w-2 h-2 rounded-full bg-green-400 animate-pulse" />
+                  <span aria-hidden="true" className="w-2 h-2 rounded-full bg-green-400 animate-pulse" />
                   <span className="text-green-400 text-xs">Live session active</span>
                   {collabIsAdmin && (
                     <span className="ml-auto px-1.5 py-0.5 rounded bg-accent-blue/15 text-accent-blue text-[9px]">Admin</span>
@@ -397,6 +420,7 @@ export default function CanvasPropertiesModal() {
                                 <option value="viewer">Viewer</option>
                               </select>
                               <button
+                                type="button"
                                 onClick={() => sendCollabControl({ type: 'kick', connectionId: user.connectionId, userId: user.userId })}
                                 className="text-red-400/60 hover:text-red-400 text-[10px] px-1.5 py-0.5 rounded hover:bg-red-500/10 transition-all duration-200 cursor-pointer"
                                 title={`Remove ${user.displayName || 'user'} from session`}
@@ -414,7 +438,7 @@ export default function CanvasPropertiesModal() {
               </>
             ) : (
               <div className="flex items-center gap-2 py-1.5">
-                <span className="w-2 h-2 rounded-full bg-text-dim" />
+                <span aria-hidden="true" className="w-2 h-2 rounded-full bg-text-dim" />
                 <span className="text-text-dim text-xs">No active session</span>
               </div>
             )}

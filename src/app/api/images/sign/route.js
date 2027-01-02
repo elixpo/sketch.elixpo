@@ -57,18 +57,11 @@ export async function POST(request) {
        ON CONFLICT(public_id) DO UPDATE SET size_bytes = excluded.size_bytes, updated_at = datetime('now')`
     ).bind(publicId, sessionId, requestedBytes).run()
 
-    // Generate Cloudinary signature (SHA-256 HMAC)
+    // Generate Cloudinary signature (plain hex SHA-256 digest of sorted params + apiSecret)
     const paramsToSign = `folder=${folder}&public_id=${publicId}&timestamp=${timestamp}`
     const encoder = new TextEncoder()
-    const key = await crypto.subtle.importKey(
-      'raw',
-      encoder.encode(apiSecret),
-      { name: 'HMAC', hash: 'SHA-256' },
-      false,
-      ['sign']
-    )
-    const sig = await crypto.subtle.sign('HMAC', key, encoder.encode(paramsToSign + apiSecret))
-    const signature = Array.from(new Uint8Array(sig)).map(b => b.toString(16).padStart(2, '0')).join('')
+    const digest = await crypto.subtle.digest('SHA-256', encoder.encode(paramsToSign + apiSecret))
+    const signature = Array.from(new Uint8Array(digest), b => b.toString(16).padStart(2, '0')).join('')
 
     return NextResponse.json({
       signature,
