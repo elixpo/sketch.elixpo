@@ -130,6 +130,15 @@ export function pushDeleteAction(shape, meta = null) {
     notifyCollaboration();
 }
 
+// A text or code block closed without typing anything was never really added:
+// drop its create and delete, so undo goes straight to the previous action.
+export function discardUnusedBlockActions(shape) {
+    const [created, deleted] = undoStack.slice(-2);
+    if (created?.type !== 'create' || deleted?.type !== 'delete') return;
+    if ((created.shape?.element || created.shape) !== shape || deleted.shape !== shape) return;
+    undoStack.length -= 2;
+}
+
 export function pushCanvasResetAction(snapshot, restore, reset) {
     if (!snapshot || typeof restore !== 'function' || typeof reset !== 'function') return;
     // A reset is a new history boundary. Older per-shape actions reference

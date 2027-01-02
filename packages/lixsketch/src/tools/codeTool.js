@@ -4,13 +4,14 @@ import { getThemeForeground as getThemeStroke } from '../utils/themeColors.js';
 import {
     captureGroupPlacement,
     pushCreateAction,
-    pushDeleteActionWithAttachments,
+    discardUnusedBlockActions,
     pushTransformAction,
     pushOptionsChangeAction,
     setTextReferences,
     updateSelectedElement
 } from '../core/UndoRedo.js';
-import { cleanupAttachments, updateAttachedArrows } from './arrowTool.js';
+import { updateAttachedArrows } from './arrowTool.js';
+import { deleteSingleShape } from '../core/CanvasCommands.js';
 import { registerRotationAnchor } from '../core/ScreenSpaceControls.js';
 
 
@@ -578,6 +579,22 @@ function extractTextFromCodeElement(codeElement) {
     return codeContent.replace(/\u00A0/g, ' ').replace(/\r\n/g, '\n').replace(/\r/g, '\n');
 }
 
+/** Remove a text or code block whose editor was closed empty, so undo can restore it. */
+function removeEmptyBlock(gElement, contentElement) {
+    // The editor hides the block while it is open.
+    gElement.style.display = 'block';
+
+    const shape = shapes.find(s => s.group === gElement);
+    if (!shape) {
+        gElement.remove();
+        return;
+    }
+    // The element still holds what was there before this edit.
+    const neverFilled = contentElement.textContent === '';
+    deleteSingleShape(shape);
+    if (neverFilled) discardUnusedBlockActions(shape);
+}
+
 // FIXED: Improved renderCodeFromEditor function
 function renderCodeFromEditor(input, codeElement, deleteIfEmpty = false) {
     const editorContainer = input.closest('.svg-code-container');
@@ -614,27 +631,7 @@ function renderCodeFromEditor(input, codeElement, deleteIfEmpty = false) {
     }
 
     if (deleteIfEmpty && code.trim() === "") {
-        // Find the CodeShape wrapper
-        let codeShape = null;
-        if (typeof shapes !== 'undefined' && Array.isArray(shapes)) {
-            codeShape = shapes.find(shape => shape.shapeName === 'code' && shape.group === gElement);
-            if (codeShape) {
-                const idx = shapes.indexOf(codeShape);
-                if (idx !== -1) shapes.splice(idx, 1);
-            }
-        }
-
-        pushDeleteActionWithAttachments({
-            type: 'code',
-            element: codeShape || gElement,
-            shapeName: 'code'
-        });
-
-        if (typeof cleanupAttachments === 'function') {
-            cleanupAttachments(gElement);
-        }
-
-        svg.removeChild(gElement);
+        removeEmptyBlock(gElement, codeElement);
         if (selectedCodeBlock === gElement) {
             selectedCodeBlock = null;
             removeCodeSelectionFeedback();
@@ -827,27 +824,7 @@ function renderCode(input, codeElement, deleteIfEmpty = false) {
     }
 
     if (deleteIfEmpty && code.trim() === "") {
-        // Find the CodeShape wrapper
-        let codeShape = null;
-        if (typeof shapes !== 'undefined' && Array.isArray(shapes)) {
-            codeShape = shapes.find(shape => shape.shapeName === 'code' && shape.group === gElement);
-            if (codeShape) {
-                const idx = shapes.indexOf(codeShape);
-                if (idx !== -1) shapes.splice(idx, 1);
-            }
-        }
-
-        pushDeleteActionWithAttachments({
-            type: 'code',
-            element: codeShape || gElement,
-            shapeName: 'code'
-        });
-
-        if (typeof cleanupAttachments === 'function') {
-            cleanupAttachments(gElement);
-        }
-
-        svg.removeChild(gElement);
+        removeEmptyBlock(gElement, codeElement);
         if (selectedCodeBlock === gElement) {
             selectedCodeBlock = null;
             removeCodeSelectionFeedback();
@@ -2095,6 +2072,7 @@ export {
     handleCodeMouseUp,
     addCodeBlock,
     wrapCodeElement,
+    removeEmptyBlock,
     selectCodeBlock,
     deselectCodeBlock,
     makeCodeEditable,
