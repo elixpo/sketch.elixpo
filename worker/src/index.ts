@@ -698,14 +698,10 @@ async function handleSceneCleanup(request: Request, env: Env): Promise<Response>
 
 async function deleteCloudinaryFolder(sessionId: string, env: Env): Promise<void> {
   const cloudName = 'elixpo';
-  const timestamp = Math.floor(Date.now() / 1000);
   const folder = `lixsketch/${sessionId}`;
 
   // Delete all resources in the folder
-  const deleteParams = `prefix=${folder}&timestamp=${timestamp}`;
-  const signature = await cloudinarySign(deleteParams, env.CLOUDINARY_SECRET);
-
-  await fetch(
+  const resourcesRes = await fetch(
     `https://api.cloudinary.com/v1_1/${cloudName}/resources/image/upload?prefix=${encodeURIComponent(folder)}`,
     {
       method: 'DELETE',
@@ -714,6 +710,9 @@ async function deleteCloudinaryFolder(sessionId: string, env: Env): Promise<void
       },
     }
   );
+  if (!resourcesRes.ok) {
+    throw new Error(`Cloudinary folder delete failed (${resourcesRes.status})`);
+  }
 
   // Also try to delete the folder itself
   await fetch(
@@ -867,14 +866,35 @@ async function handleImageDelete(request: Request, env: Env): Promise<Response> 
         }
       );
 
-      const result = await res.json() as { result: string };
+      const result = await res.json().catch(() => null) as { result?: string; error?: { message?: string } } | null;
+      const destroyResult = result?.result;
+      if (!res.ok || (destroyResult !== 'ok' && destroyResult !== 'not found')) {
+        return json(
+          {
+            error: 'Failed to delete image from Cloudinary',
+            details: result?.error?.message || destroyResult || `HTTP ${res.status}`,
+          },
+          502
+        );
+      }
+
       await env.DB.prepare(`DELETE FROM image_assets WHERE public_id = ?`).bind(body.publicId).run();
-      return json({ success: true, result: result.result });
+      return json({ success: true, result: destroyResult });
     }
 
     if (body.sessionId) {
       // Delete all images for a session
-      await deleteCloudinaryFolder(sessionId as string, env);
+      try {
+        await deleteCloudinaryFolder(sessionId as string, env);
+      } catch (err) {
+        return json(
+          {
+            error: 'Failed to delete images from Cloudinary',
+            details: err instanceof Error ? err.message : 'Unknown error',
+          },
+          502
+        );
+      }
       await env.DB.prepare(`DELETE FROM image_assets WHERE session_id = ?`).bind(sessionId).run();
       return json({ success: true });
     }
@@ -885,19 +905,13 @@ async function handleImageDelete(request: Request, env: Env): Promise<Response> 
   }
 }
 
+// Cloudinary Upload API expects a plain hex SHA-256 (or SHA-1) digest of
+// "<sorted params><apiSecret>", not an HMAC. Cloudinary auto-detects SHA-256
+// from the 64-character hex digest length without a separate request parameter.
 async function cloudinarySign(params: string, apiSecret: string): Promise<string> {
   const encoder = new TextEncoder();
-  const key = await crypto.subtle.importKey(
-    'raw',
-    encoder.encode(apiSecret),
-    { name: 'HMAC', hash: 'SHA-256' },
-    false,
-    ['sign']
-  );
-  const sig = await crypto.subtle.sign('HMAC', key, encoder.encode(params + apiSecret));
-  // Cloudinary expects hex-encoded SHA-1, but with Web Crypto we use SHA-256
-  // Actually, Cloudinary uses SHA-1 by default but accepts SHA-256 with signature_algorithm param
-  return Array.from(new Uint8Array(sig)).map(b => b.toString(16).padStart(2, '0')).join('');
+  const digest = await crypto.subtle.digest('SHA-256', encoder.encode(params + apiSecret));
+  return Array.from(new Uint8Array(digest), b => b.toString(16).padStart(2, '0')).join('');
 }
 
 // =============================================================================
