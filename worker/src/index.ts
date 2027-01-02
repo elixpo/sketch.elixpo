@@ -730,24 +730,82 @@ async function deleteCloudinaryFolder(sessionId: string, env: Env): Promise<void
 // Image Upload Handler (Cloudinary signed upload)
 // =============================================================================
 
+const IMAGE_SIGN_SESSION_ID_MAX_LENGTH = 128;
+const IMAGE_SIGN_SESSION_ID_PATTERN = /^[a-zA-Z0-9._:-]+$/;
+
+function isValidImageSessionId(value: unknown): value is string {
+  if (typeof value !== 'string') return false;
+  if (value.length === 0 || value.length > IMAGE_SIGN_SESSION_ID_MAX_LENGTH) return false;
+  if (value.includes('..')) return false;
+  return IMAGE_SIGN_SESSION_ID_PATTERN.test(value);
+}
+
+function sanitizeCloudinarySegment(value: string, fallback = 'workspace', maxLength = 80): string {
+  const cleaned = String(value || '')
+    .replace(/[^a-zA-Z0-9_-]/g, '')
+    .slice(0, maxLength);
+  return cleaned || fallback;
+}
+
+function sanitizeImageFilename(value: unknown, fallback = 'image', maxLength = 80): string {
+  if (typeof value !== 'string' || !value.trim()) return fallback;
+  const leaf = value.split(/[\\/]/).pop() || '';
+  const cleaned = leaf
+    .replace(/\.\.+/g, '')
+    .replace(/[^a-zA-Z0-9._-]/g, '_')
+    .replace(/^\.+/, '')
+    .replace(/_+/g, '_')
+    .slice(0, maxLength);
+  return cleaned || fallback;
+}
+
 async function handleImageSign(request: Request, env: Env): Promise<Response> {
   try {
-    const body = await request.json() as {
-      sessionId: string;
-      filename?: string;
-      sizeBytes?: number;
-    };
-
-    if (!body.sessionId) {
-      return json({ error: 'Missing sessionId' }, 400);
+    let body: unknown;
+    try {
+      body = await request.json();
+    } catch {
+      return json({ error: 'Invalid JSON body' }, 400);
     }
 
-    const requestedBytes = Math.max(0, Math.floor(Number(body.sizeBytes) || 0));
-    if (!requestedBytes) return json({ error: 'Missing image size' }, 400);
+    if (!body || typeof body !== 'object' || Array.isArray(body)) {
+      return json({ error: 'Invalid request body' }, 400);
+    }
 
+    const payload = body as {
+      sessionId?: unknown;
+      filename?: unknown;
+      sizeBytes?: unknown;
+    };
+
+    const rawSize = Number(payload.sizeBytes);
+    if (
+      typeof payload.sessionId !== 'string' ||
+      payload.sessionId.length === 0 ||
+      !Number.isFinite(rawSize) ||
+      rawSize <= 0
+    ) {
+      return json({ error: 'Missing sessionId or image size' }, 400);
+    }
+
+    if (!isValidImageSessionId(payload.sessionId)) {
+      return json({ error: 'Invalid sessionId format' }, 400);
+    }
+
+    const safeSession = sanitizeCloudinarySegment(payload.sessionId, '');
+    if (!safeSession) {
+      return json({ error: 'Invalid sessionId format' }, 400);
+    }
+
+    const requestedBytes = Math.floor(rawSize);
+    if (!requestedBytes) {
+      return json({ error: 'Missing image size' }, 400);
+    }
+
+    const sessionId = payload.sessionId;
     const scene = await env.DB.prepare(
       `SELECT created_by, owner_type FROM scenes WHERE session_id = ?`
-    ).bind(body.sessionId).first<{ created_by: string | null; owner_type: string | null }>();
+    ).bind(sessionId).first<{ created_by: string | null; owner_type: string | null }>();
     const tier = scene?.owner_type === 'user'
       ? await getUserTier(scene.created_by, env)
       : 'guest';
@@ -756,7 +814,7 @@ async function handleImageSign(request: Request, env: Env): Promise<Response> {
       `SELECT COALESCE(SUM(size_bytes), 0) AS total FROM image_assets
        WHERE session_id = ? AND storage_provider = 'platform_cloudinary'
          AND (status = 'complete' OR created_at >= datetime('now', '-1 hour'))`
-    ).bind(body.sessionId).first<{ total: number }>();
+    ).bind(sessionId).first<{ total: number }>();
     if ((usage?.total || 0) + requestedBytes > limitBytes) {
       return json({
         error: 'IMAGE_LIMIT',
@@ -767,14 +825,15 @@ async function handleImageSign(request: Request, env: Env): Promise<Response> {
     }
 
     const timestamp = Math.floor(Date.now() / 1000);
-    const folder = `lixsketch/${body.sessionId}`;
-    const publicId = `${folder}/${body.filename || `img_${timestamp}`}`;
+    const safeFilename = sanitizeImageFilename(payload.filename, `img_${timestamp}`);
+    const folder = `lixsketch/${safeSession}`;
+    const publicId = `${folder}/${safeFilename}`;
 
     await env.DB.prepare(
       `INSERT INTO image_assets (public_id, session_id, size_bytes, status, storage_provider)
        VALUES (?, ?, ?, 'pending', 'platform_cloudinary')
        ON CONFLICT(public_id) DO UPDATE SET size_bytes = excluded.size_bytes, updated_at = datetime('now')`
-    ).bind(publicId, body.sessionId, requestedBytes).run();
+    ).bind(publicId, sessionId, requestedBytes).run();
 
     // Generate Cloudinary signature
     const paramsToSign = `folder=${folder}&public_id=${publicId}&timestamp=${timestamp}`;

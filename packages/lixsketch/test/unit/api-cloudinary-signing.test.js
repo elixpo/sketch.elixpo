@@ -110,6 +110,143 @@ describe('Cloudinary upload signing (#466)', () => {
     expect(data.signature).not.toBe(hmacSha256Hex(API_SECRET, paramsToSign + API_SECRET))
     expect(assetById(data.publicId)).toEqual({ public_id: data.publicId, session_id: SESSION_ID })
   })
+
+  it('Worker POST /api/images/sign rejects invalid sessionId values with 400', async () => {
+    const invalidIds = [
+      '../../admin',
+      'ws/1',
+      'ws 1',
+      'ws&overwrite=true',
+      '...',
+      'a'.repeat(129),
+      123,
+    ]
+    for (const sessionId of invalidIds) {
+      const res = await worker.fetch(req('/api/images/sign', {
+        body: { sessionId, sizeBytes: 1024 },
+      }), env())
+      expect(res.status).toBe(400)
+    }
+  })
+
+  it('Worker POST /api/images/sign rejects non-object payloads and invalid sizes with 400', async () => {
+    for (const body of [[], 'not-an-object', { sessionId: SESSION_ID, sizeBytes: 0 }, { sessionId: SESSION_ID, sizeBytes: -5 }]) {
+      const res = await worker.fetch(req('/api/images/sign', { body }), env())
+      expect(res.status).toBe(400)
+    }
+  })
+
+  it('Worker POST /api/images/sign sanitizes filename and matches Next.js folder/publicId output', async () => {
+    const payload = {
+      sessionId: SESSION_ID,
+      filename: 'nested/../img&type=upload=1.png',
+      sizeBytes: 2048,
+    }
+    const [nextRes, workerRes] = await Promise.all([
+      nextSign(req('/api/images/sign', { body: payload })),
+      worker.fetch(req('/api/images/sign', { body: payload }), env()),
+    ])
+    expect(nextRes.status).toBe(200)
+    expect(workerRes.status).toBe(200)
+
+    const nextData = await nextRes.json()
+    const workerData = await workerRes.json()
+    expect(workerData.folder).toBe(nextData.folder)
+    expect(workerData.publicId).toBe(nextData.publicId)
+    expect(workerData.publicId).toBe(`lixsketch/${SESSION_ID}/img_type_upload_1.png`)
+  })
+
+  it('Worker POST /api/images/sign uses default img_<timestamp> filename when filename is omitted or blank', async () => {
+    for (const filename of [undefined, '', '   ', '...']) {
+      const res = await worker.fetch(req('/api/images/sign', {
+        body: { sessionId: SESSION_ID, filename, sizeBytes: 1024 },
+      }), env())
+      expect(res.status).toBe(200)
+      const data = await res.json()
+      expect(data.folder).toBe(`lixsketch/${SESSION_ID}`)
+      expect(data.publicId).toBe(`lixsketch/${SESSION_ID}/img_${data.timestamp}`)
+    }
+  })
+
+  it('Worker POST /api/images/sign handles Windows paths, leading dots, Unicode, non-string filenames, and length caps', async () => {
+    const cases = [
+      ['C:\\fakepath\\photo.png', 'photo.png'],
+      ['.hidden.png', 'hidden.png'],
+      ['my photo 🎨.png', 'my_photo_.png'],
+      ['f'.repeat(81), 'f'.repeat(80)],
+    ]
+    for (const [filename, expected] of cases) {
+      const res = await worker.fetch(req('/api/images/sign', {
+        body: { sessionId: SESSION_ID, filename, sizeBytes: 1024 },
+      }), env())
+      expect(res.status).toBe(200)
+      const data = await res.json()
+      expect(data.publicId).toBe(`lixsketch/${SESSION_ID}/${expected}`)
+    }
+
+    for (const filename of [123, {}]) {
+      const res = await worker.fetch(req('/api/images/sign', {
+        body: { sessionId: SESSION_ID, filename, sizeBytes: 1024 },
+      }), env())
+      expect(res.status).toBe(200)
+      const data = await res.json()
+      expect(data.publicId).toBe(`lixsketch/${SESSION_ID}/img_${data.timestamp}`)
+    }
+
+    const longSessionId = 's'.repeat(100)
+    const longRes = await worker.fetch(req('/api/images/sign', {
+      body: { sessionId: longSessionId, filename: 'ok.png', sizeBytes: 1024 },
+    }), env())
+    expect(longRes.status).toBe(200)
+    const longData = await longRes.json()
+    expect(longData.folder).toBe(`lixsketch/${'s'.repeat(80)}`)
+    expect(longData.publicId).toBe(`lixsketch/${'s'.repeat(80)}/ok.png`)
+
+    const emptySanitizedRes = await worker.fetch(req('/api/images/sign', {
+      body: { sessionId: '.:.', filename: 'ok.png', sizeBytes: 1024 },
+    }), env())
+    expect(emptySanitizedRes.status).toBe(400)
+  })
+
+  it('Worker POST /api/images/sign rejects malformed JSON bodies with 400', async () => {
+    const res = await worker.fetch(new Request('https://x.test/api/images/sign', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: '{',
+    }), env())
+    expect(res.status).toBe(400)
+  })
+
+  it('Next.js and Worker POST /api/images/sign enforce the same sizeBytes contract', async () => {
+    const invalidSizes = [0, 0.5, -1, 'abc']
+    for (const sizeBytes of invalidSizes) {
+      const [nextRes, workerRes] = await Promise.all([
+        nextSign(req('/api/images/sign', { body: { sessionId: SESSION_ID, sizeBytes } })),
+        worker.fetch(req('/api/images/sign', { body: { sessionId: SESSION_ID, sizeBytes } }), env()),
+      ])
+      expect(nextRes.status).toBe(400)
+      expect(workerRes.status).toBe(400)
+    }
+
+    const validSizes = [
+      [1, 1],
+      [1.5, 1],
+      ['1024', 1024],
+    ]
+    for (const [sizeBytes, expectedBytes] of validSizes) {
+      const filename = `size_${String(sizeBytes).replace('.', '_')}.png`
+      const [nextRes, workerRes] = await Promise.all([
+        nextSign(req('/api/images/sign', { body: { sessionId: SESSION_ID, filename: `next_${filename}`, sizeBytes } })),
+        worker.fetch(req('/api/images/sign', { body: { sessionId: SESSION_ID, filename: `worker_${filename}`, sizeBytes } }), env()),
+      ])
+      expect(nextRes.status).toBe(200)
+      expect(workerRes.status).toBe(200)
+      const nextData = await nextRes.json()
+      const workerData = await workerRes.json()
+      expect(db.prepare('SELECT size_bytes FROM image_assets WHERE public_id = ?').get(nextData.publicId).size_bytes).toBe(expectedBytes)
+      expect(db.prepare('SELECT size_bytes FROM image_assets WHERE public_id = ?').get(workerData.publicId).size_bytes).toBe(expectedBytes)
+    }
+  })
 })
 
 describe('Worker Cloudinary deletion (#466)', () => {
