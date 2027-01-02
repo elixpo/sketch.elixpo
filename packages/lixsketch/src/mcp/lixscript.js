@@ -50,7 +50,9 @@ export function compileLixScript(source, { x = 0, y = 0 } = {}) {
   if (input.length > MAX_SOURCE_LENGTH) throw new Error('LixScript source exceeds 100 KB');
   const parsed = parseLixScript(input);
   if (parsed.errors.length) throw new Error(`LixScript parse failed: ${parsed.errors.map((entry) => `line ${entry.line}: ${entry.message}`).join('; ')}`);
-  resolveShapeRefs(parsed.shapes);
+  const refErrors = [];
+  resolveShapeRefs(parsed.shapes, refErrors);
+  if (refErrors.length) throw new Error(`LixScript reference error: ${refErrors.map((entry) => `line ${entry.line}: ${entry.message}`).join('; ')}`);
   const prefix = `lix-${crypto.randomUUID().slice(0, 8)}`;
   const shapeId = (id) => `${prefix}-${id}`;
   const definitions = new Map(parsed.shapes.map((shape) => [shape.id, shape]));
