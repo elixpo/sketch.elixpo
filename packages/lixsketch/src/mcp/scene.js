@@ -42,7 +42,40 @@ export function validateScene(scene) {
     else ids.add(shape.shapeID);
     validateShapeGeometry(shape, index, errors);
   }
+  if (Array.isArray(scene.shapes)) validateFrameContainment(scene.shapes, errors);
   return { valid: errors.length === 0, errors };
+}
+
+function validateFrameContainment(shapes, errors) {
+  const frames = new Map(shapes.filter((shape) => shape?.type === 'frame').map((shape) => [shape.shapeID, shape]));
+  const children = new Map([...frames.keys()].map((id) => [id, new Set()]));
+  for (const frame of frames.values()) {
+    if (frames.has(frame.parentFrame)) children.get(frame.parentFrame).add(frame.shapeID);
+    for (const id of Array.isArray(frame.containedShapeIDs) ? frame.containedShapeIDs : []) {
+      if (frames.has(id)) children.get(frame.shapeID).add(id);
+    }
+  }
+  // Use an explicit DFS stack so valid deep nesting cannot overflow the call stack.
+  const state = new Map();
+  for (const id of frames.keys()) {
+    if (state.has(id)) continue;
+    state.set(id, 'visiting');
+    const stack = [{ id, children: children.get(id).values() }];
+    while (stack.length) {
+      const current = stack[stack.length - 1];
+      const next = current.children.next();
+      if (next.done) {
+        state.set(current.id, 'visited');
+        stack.pop();
+      } else if (state.get(next.value) === 'visiting') {
+        errors.push(`Frame containment cycle involving "${next.value}"`);
+        return;
+      } else if (!state.has(next.value)) {
+        state.set(next.value, 'visiting');
+        stack.push({ id: next.value, children: children.get(next.value).values() });
+      }
+    }
+  }
 }
 
 function escapeXml(value) {
