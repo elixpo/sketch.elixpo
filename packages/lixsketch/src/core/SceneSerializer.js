@@ -174,7 +174,12 @@ export function shapeOptions(shape) {
     for (const key in INSTANCE_OPTION_KEYS) {
         if (isContainer && CONTAINER_LABEL_KEYS.has(key)) continue;
         const value = INSTANCE_OPTION_KEYS[key](shape);
-        if (value !== undefined) options[key] = clonePlain(value);
+        if (value !== undefined) {
+            options[key] = clonePlain(value);
+        } else if (shape[key] !== undefined) {
+            // Remove stale initial options when the instance property was cleared.
+            delete options[key];
+        }
     }
     return options;
 }
