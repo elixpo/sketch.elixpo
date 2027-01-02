@@ -488,6 +488,8 @@ frame board at 20, 20 size 420x200 {
 | `fillColor` | colour | `#1e1e28` | | Used by `solid` and `grid`. |
 | `gridSize` | number | `20` | px | |
 | `gridColor` | colour | `rgba(255,255,255,0.06)` | | |
+| `imageURL` | string | | URL, `data:` URL or `lixasset:<id>` | Background image, drawn behind the frame's contents. |
+| `imageFit` | keyword | `cover` | `cover` · `contain` · `fill` | How `imageURL` fills the frame. |
 | `frameType` | string | `null` | `lixscript`, `mermaid-er`, … | Set by generators. |
 | `stroke`, `strokeWidth`, `fill` | | `#555`, `1`, `transparent` | | Border and background. `options.opacity` is the border's own opacity; the common `opacity` fades the frame itself (border, background, title). Shapes inside a frame keep their own `opacity`, set per shape. |
 

@@ -257,6 +257,8 @@ const useUIStore = create((set, get) => ({
   // 'idle' | 'local' | 'cloud' | 'failed'
   saveStatus: 'idle',
   setSaveStatus: (status) => set({ saveStatus: status }),
+  sceneConflict: null,
+  setSceneConflict: (conflict) => set({ sceneConflict: conflict }),
 
   // --- Session / Encryption ---
   // Key is persisted in localStorage keyed by session ID so it survives page refreshes.

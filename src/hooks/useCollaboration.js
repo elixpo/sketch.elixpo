@@ -19,6 +19,7 @@ import {
   docFromScene,
   docToScene,
   flattenShape,
+  withoutFrameImages,
 } from '@elixpo/lixsketch/src/core/collab/index.js'
 
 import { COLLAB_URL } from '@/lib/env'
@@ -386,11 +387,19 @@ export default function useCollaboration(roomId) {
           // Another user needs our scene state
           if (isV2() && otRef.current && initializedRef.current) {
             const client = otRef.current
-            const payload = await encrypt(JSON.stringify({ v: PROTOCOL_VERSION, doc: client.confirmed, seq: client.lastSeq }), getRoomKey())
+            const seq = client.lastSeq
+            const snapshot = (doc) => JSON.stringify({ v: PROTOCOL_VERSION, doc, seq })
+            let body = snapshot(client.confirmed)
+            // The worker rejects a payload over its cap, which leaves the new
+            // user with an empty canvas: drop frame background images instead.
+            if (new TextEncoder().encode(body).length > MAX_OP_PLAINTEXT) {
+              body = snapshot(withoutFrameImages(client.confirmed))
+            }
+            const payload = await encrypt(body, getRoomKey())
             send(ws, {
               type: 'sync-response',
               v: PROTOCOL_VERSION,
-              seq: client.lastSeq,
+              seq,
               targetConnectionId: msg.requestedBy,
               payload,
             })
