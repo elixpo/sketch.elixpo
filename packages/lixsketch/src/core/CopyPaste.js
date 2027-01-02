@@ -188,6 +188,8 @@ function serializeShapeGeometry(shape, visited, context) {
                 frameName: shape.frameName,
                 frameType: shape._frameType || null,
                 webEmbedURL: shape._webEmbedURL || null,
+                imageURL: shape._frameImageURL || null,
+                imageFit: shape._frameImageFit || 'cover',
                 diagramType: shape._diagramType || null,
                 fillStyle: shape.fillStyle,
                 fillColor: shape.fillColor,
@@ -424,6 +426,7 @@ function createShapeGeometryFromData(data, offsetX, offsetY) {
             );
             newFrame.rotation = data.rotation;
             if (data.diagramType) newFrame._diagramType = data.diagramType;
+            if (data.imageURL) newFrame.setImageFromURL(data.imageURL, data.imageFit);
             return newFrame;
         }
 
