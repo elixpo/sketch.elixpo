@@ -95,6 +95,17 @@ export function sceneRecords(scene) {
     return { order, records };
 }
 
+/** Copy of an OT doc whose frames have no background image (input untouched). */
+export function withoutFrameImages(doc) {
+    const shapes = {};
+    for (const [id, record] of Object.entries(doc.shapes)) {
+        if (record.type !== 'frame' || !record.imageURL) { shapes[id] = record; continue; }
+        const { imageURL: _imageURL, imageFit: _imageFit, ...rest } = record;
+        shapes[id] = rest;
+    }
+    return { ...doc, shapes };
+}
+
 /** Longest strictly increasing subsequence (by z then id) of existing ids. */
 function stableAnchors(order, doc) {
     const candidates = order.filter((id) => doc.shapes[id]);

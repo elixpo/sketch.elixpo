@@ -112,6 +112,8 @@ const TYPE_FIELDS = {
         gridColor: { key: 'gridColor', default: 'rgba(255,255,255,0.06)' },
         frameType: { key: 'frameType', default: null },
         url: { key: 'webEmbedURL', default: null },
+        imageURL: { key: 'imageURL', default: undefined },
+        imageFit: { key: 'imageFit', default: undefined },
         contains: { key: 'containedShapeIDs', default: [], kind: 'idList' },
     },
     text: { ...ROTATION, markup: { key: 'groupHTML', default: undefined } },
@@ -1684,7 +1686,7 @@ function emitShape(shape, derivedParents, assetCtx) {
         if (f.default !== undefined && valuesEqual(value, f.default)) continue;
         if (type === 'frame' && name === 'name' && value === shape.shapeID) continue;
         if (type === 'frame' && name === 'frameType' && value === 'web-embed' && keyword === 'embed') continue;
-        if (name === 'src' && assetCtx && typeof value === 'string' && value.startsWith('data:') && value.length >= assetCtx.assetMinLength) {
+        if ((name === 'src' || name === 'imageURL') && assetCtx && typeof value === 'string' && value.startsWith('data:') && value.length >= assetCtx.assetMinLength) {
             const id = `img-${assetIdFor(value)}`;
             assetCtx.assets.set(id, value);
             value = ASSET_REF_PREFIX + id;

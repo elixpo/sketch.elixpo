@@ -122,7 +122,7 @@ function serializeShapeGeometry(shape, visited, context) {
                 height: shape.height,
                 ...serializeContainerLabel(shape),
                 rotation: shape.rotation,
-                options: cloneOptions(shape.options)
+                options: shapeOptions(shape)
             };
 
         case 'circle':
@@ -134,7 +134,7 @@ function serializeShapeGeometry(shape, visited, context) {
                 ry: shape.ry,
                 ...serializeContainerLabel(shape),
                 rotation: shape.rotation,
-                options: cloneOptions(shape.options)
+                options: shapeOptions(shape)
             };
 
         case 'line':
@@ -144,7 +144,7 @@ function serializeShapeGeometry(shape, visited, context) {
                 endPoint: { x: shape.endPoint.x, y: shape.endPoint.y },
                 controlPoint: shape.controlPoint ? { x: shape.controlPoint.x, y: shape.controlPoint.y } : null,
                 isCurved: shape.isCurved || false,
-                options: cloneOptions(shape.options),
+                options: shapeOptions(shape),
                 ...serializeLineArrowheads(shape),
             };
 
@@ -188,6 +188,8 @@ function serializeShapeGeometry(shape, visited, context) {
                 frameName: shape.frameName,
                 frameType: shape._frameType || null,
                 webEmbedURL: shape._webEmbedURL || null,
+                imageURL: shape._frameImageURL || null,
+                imageFit: shape._frameImageFit || 'cover',
                 diagramType: shape._diagramType || null,
                 fillStyle: shape.fillStyle,
                 fillColor: shape.fillColor,
@@ -424,6 +426,7 @@ function createShapeGeometryFromData(data, offsetX, offsetY) {
             );
             newFrame.rotation = data.rotation;
             if (data.diagramType) newFrame._diagramType = data.diagramType;
+            if (data.imageURL) newFrame.setImageFromURL(data.imageURL, data.imageFit);
             return newFrame;
         }
 

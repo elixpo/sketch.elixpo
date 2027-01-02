@@ -174,7 +174,12 @@ export function shapeOptions(shape) {
     for (const key in INSTANCE_OPTION_KEYS) {
         if (isContainer && CONTAINER_LABEL_KEYS.has(key)) continue;
         const value = INSTANCE_OPTION_KEYS[key](shape);
-        if (value !== undefined) options[key] = clonePlain(value);
+        if (value !== undefined) {
+            options[key] = clonePlain(value);
+        } else if (shape[key] !== undefined) {
+            // Remove stale initial options when the instance property was cleared.
+            delete options[key];
+        }
     }
     return options;
 }
@@ -284,6 +289,10 @@ function serializeShape(shape) {
                 gridColor: shape.gridColor || 'rgba(255,255,255,0.06)',
                 frameType: shape._frameType || null,
                 webEmbedURL: shape._frameType === 'web-embed' ? shape._webEmbedURL : null,
+                // Background image; omitted when the frame has none.
+                ...(shape._frameImageURL
+                    ? { imageURL: shape._frameImageURL, imageFit: shape._frameImageFit || 'cover' }
+                    : {}),
                 options: cloneOptions(shape.options),
                 // Issue #24 bug #10: filter out null / undefined / shapeID-less
                 // children. A stale reference would serialize as `null` and the
@@ -432,6 +441,9 @@ function deserializeShape(data) {
             const shape = new Frame(data.x, data.y, data.width, data.height, frameOpts);
             if (data.rotation) shape.rotation = data.rotation;
             if (data.shapeID) shape.shapeID = data.shapeID;
+            if (data.imageURL && typeof data.imageURL === 'string') {
+                shape.setImageFromURL(data.imageURL, data.imageFit || 'cover');
+            }
             // Frames with an id are redrawn once in loadScene's
             // reconciliation pass after their children are attached;
             // drawing here too doubled the frame render cost on load.
