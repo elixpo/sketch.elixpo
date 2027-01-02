@@ -90,6 +90,9 @@ describe('image sign validation and sanitization', () => {
       validateImageSignPayload({ sessionId: 'ws-1', sizeBytes: 0 }, validEnv).status
     ).toBe(400)
     expect(
+      validateImageSignPayload({ sessionId: 'ws-1', sizeBytes: 0.5 }, validEnv).status
+    ).toBe(400)
+    expect(
       validateImageSignPayload({ sessionId: 'ws-1', sizeBytes: -50 }, validEnv).status
     ).toBe(400)
     expect(

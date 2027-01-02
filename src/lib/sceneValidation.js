@@ -86,11 +86,11 @@ export function validateImageSignPayload(body, env = {}, nowSec = Math.floor(Dat
     return { ok: false, status: 400, error: 'Invalid request body' };
   }
   const rawSize = Number(body.sizeBytes);
+  const requestedBytes = Number.isFinite(rawSize) ? Math.floor(rawSize) : 0;
   if (
     typeof body.sessionId !== 'string' ||
     body.sessionId.length === 0 ||
-    !Number.isFinite(rawSize) ||
-    rawSize <= 0
+    requestedBytes <= 0
   ) {
     return { ok: false, status: 400, error: 'Missing sessionId or image size' };
   }
@@ -115,7 +115,7 @@ export function validateImageSignPayload(body, env = {}, nowSec = Math.floor(Dat
     sessionId: body.sessionId,
     safeSession,
     safeFilename,
-    requestedBytes: Math.floor(rawSize),
+    requestedBytes,
     timestamp,
     folder,
     publicId,
