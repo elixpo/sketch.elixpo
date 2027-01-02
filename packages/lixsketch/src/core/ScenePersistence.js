@@ -7,9 +7,9 @@
  *  - Dirty tracking: nothing is serialized when nothing changed.
  *  - Unchanged-skip: the last written JSON is kept per key; an identical
  *    snapshot is not compressed/written again.
- *  - Content-addressed assets: inline `data:` image hrefs are split out of
- *    the scene and stored once under their hash, so the body that gets
- *    rewritten on every edit stays small.
+ *  - Content-addressed assets: inline `data:` images (image hrefs and frame
+ *    background images) are split out of the scene and stored once under
+ *    their hash, so the body that gets rewritten on every edit stays small.
  *  - Async store (IndexedDB) stores the JSON body uncompressed: no LZ pass
  *    on the main thread. LZ is only used for the synchronous localStorage
  *    fallback (private mode / unload flush).
@@ -24,6 +24,8 @@ export const ASSET_REF_PREFIX = 'lixasset:';
 export const COMPRESSED_PREFIX = 'lzs:';
 export const IDB_MARKER_PREFIX = 'idb:';
 const DEFAULT_ASSET_MIN_LENGTH = 1024;
+// The field that can hold an inline image, per shape type.
+const ASSET_FIELDS = { image: 'href', frame: 'imageURL' };
 
 // cyrb53 — fast, well-distributed 53-bit string hash. Not cryptographic;
 // collisions only matter within one browser's asset cache and are guarded
@@ -55,8 +57,15 @@ export function comparableSceneJSON(json) {
     return json.replace(/,"createdAt":"[^"]*"/, '');
 }
 
-function isInlineAsset(href, minLength) {
-    return typeof href === 'string' && href.startsWith('data:') && href.length >= minLength;
+function isInlineAsset(value, minLength) {
+    return typeof value === 'string' && value.startsWith('data:') && value.length >= minLength;
+}
+
+/** The shape's image field when it holds a `lixasset:` ref, else null. */
+function assetRefField(shape) {
+    const field = ASSET_FIELDS[shape?.type];
+    const value = field && shape[field];
+    return typeof value === 'string' && value.startsWith(ASSET_REF_PREFIX) ? field : null;
 }
 
 /**
@@ -68,11 +77,12 @@ export function extractInlineAssets(scene, { minLength = DEFAULT_ASSET_MIN_LENGT
     if (!scene || !Array.isArray(scene.shapes)) return { scene, assets };
     let changed = false;
     const shapes = scene.shapes.map((shape) => {
-        if (!shape || shape.type !== 'image' || !isInlineAsset(shape.href, minLength)) return shape;
-        const id = assetIdFor(shape.href);
-        assets.set(id, shape.href);
+        const field = ASSET_FIELDS[shape?.type];
+        if (!field || !isInlineAsset(shape[field], minLength)) return shape;
+        const id = assetIdFor(shape[field]);
+        assets.set(id, shape[field]);
         changed = true;
-        return { ...shape, href: ASSET_REF_PREFIX + id };
+        return { ...shape, [field]: ASSET_REF_PREFIX + id };
     });
     return { scene: changed ? { ...scene, shapes } : scene, assets };
 }
@@ -80,9 +90,8 @@ export function extractInlineAssets(scene, { minLength = DEFAULT_ASSET_MIN_LENGT
 export function collectAssetRefs(scene) {
     const refs = new Set();
     for (const shape of scene?.shapes || []) {
-        if (shape && typeof shape.href === 'string' && shape.href.startsWith(ASSET_REF_PREFIX)) {
-            refs.add(shape.href.slice(ASSET_REF_PREFIX.length));
-        }
+        const field = assetRefField(shape);
+        if (field) refs.add(shape[field].slice(ASSET_REF_PREFIX.length));
     }
     return refs;
 }
@@ -91,11 +100,12 @@ export function collectAssetRefs(scene) {
 export function inlineAssets(scene, lookup) {
     const missing = [];
     for (const shape of scene?.shapes || []) {
-        if (!shape || typeof shape.href !== 'string' || !shape.href.startsWith(ASSET_REF_PREFIX)) continue;
-        const id = shape.href.slice(ASSET_REF_PREFIX.length);
+        const field = assetRefField(shape);
+        if (!field) continue;
+        const id = shape[field].slice(ASSET_REF_PREFIX.length);
         const value = lookup(id);
-        if (typeof value === 'string') shape.href = value;
-        else { missing.push(id); shape.href = ''; }
+        if (typeof value === 'string') shape[field] = value;
+        else { missing.push(id); shape[field] = ''; }
     }
     return { scene, missing };
 }
