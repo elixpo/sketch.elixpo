@@ -250,10 +250,15 @@ export function mergeTemplateScene(sceneInput, templateInput, { x, y } = {}) {
   const bounds = getSceneBounds(template) || { x: 0, y: 0 };
   const targetX = finite(x, scene.viewport?.x || 0), targetY = finite(y, scene.viewport?.y || 0);
   const dx = targetX - bounds.x, dy = targetY - bounds.y;
+  const groupIdMap = new Map();
   const idMap = new Map(template.shapes.map((shape) => [shape.shapeID, `${shape.type}-${crypto.randomUUID()}`]));
   const imported = template.shapes.map((shape) => {
     const moved = translateShape(shape, dx, dy);
     moved.shapeID = idMap.get(shape.shapeID);
+    if (moved.groupId) {
+      if (!groupIdMap.has(moved.groupId)) groupIdMap.set(moved.groupId, `g-${crypto.randomUUID()}`);
+      moved.groupId = groupIdMap.get(moved.groupId);
+    }
     if (moved.parentFrame) moved.parentFrame = idMap.get(moved.parentFrame) || null;
     if (Array.isArray(moved.containedShapeIDs)) moved.containedShapeIDs = moved.containedShapeIDs.map((id) => idMap.get(id)).filter(Boolean);
     if (moved.startAttachmentID) moved.startAttachmentID = idMap.get(moved.startAttachmentID) || null;
