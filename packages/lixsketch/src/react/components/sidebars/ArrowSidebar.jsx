@@ -8,11 +8,21 @@ import { useState, useCallback } from 'react'
 import { useTranslation } from '../../hooks/useTranslation'
 import { getStrokeSwatches, getThemeInk } from '../../../utils/themeColors.js'
 
+const COLOR_NAMES = {
+  '#1e1e1e': 'dark charcoal', '#e3e3e8': 'light gray', '#e03131': 'red',
+  '#2f9e44': 'green', '#1971c2': 'blue', '#f08c00': 'orange',
+  '#c2255c': 'pink', '#9c36b5': 'purple', '#ffc9c9': 'light red',
+  '#b2f2bb': 'light green', '#a5d8ff': 'light blue', '#ffec99': 'light yellow',
+  '#eebefa': 'lavender', '#e9ecef': 'light gray', '#d0bfff': 'light purple',
+  transparent: 'transparent',
+}
+function getColorName(color) { return COLOR_NAMES[color?.toLowerCase()] ?? color }
+
 function ColorGrid({ colors, selected, onSelect }) {
   return (
     <div className="grid grid-cols-4 gap-1.5">
       {colors.map((c) => (
-        <button key={c} onClick={() => onSelect(c)}
+        <button type="button" key={c} aria-label={`Colour ${getColorName(c)}`} aria-pressed={selected === c} onClick={() => onSelect(c)}
           className={`w-7 h-7 rounded-md border-[1.5px] transition-all duration-100 ${selected === c ? 'border-accent scale-110' : 'border-white/[0.08] hover:border-white/20'}`}
           style={{ backgroundColor: c }}
         />
@@ -84,7 +94,7 @@ export default function ArrowSidebar() {
         <p className="text-xs text-text-secondary uppercase tracking-wider mb-2">{t('sidebar.sectionHeader.width')}</p>
         <div className="flex items-center gap-1">
           {[1, 2, 4, 7].map((w) => (
-            <button key={w} onClick={() => updateThickness(w)}
+            <button type="button" key={w} aria-label={`Stroke width ${w} pixels`} aria-pressed={thickness === w} onClick={() => updateThickness(w)}
               className={`w-9 h-8 flex items-center justify-center rounded-lg transition-all duration-100 ${thickness === w ? 'bg-accent/15 text-accent' : 'text-text-secondary hover:bg-white/[0.06]'}`}
             >
               <div className="w-5 rounded-full bg-current" style={{ height: Math.max(1, w) }} />
@@ -99,10 +109,10 @@ export default function ArrowSidebar() {
         <p className="text-xs text-text-secondary uppercase tracking-wider mb-2">{t('sidebar.style')}</p>
         <div className="flex items-center gap-1">
           {[{ v: 'solid', d: '' }, { v: 'dashed', d: '6 4' }, { v: 'dotted', d: '2 3' }].map((s) => (
-            <button key={s.v} onClick={() => updateOutline(s.v)}
+            <button type="button" key={s.v} aria-label={`Stroke style ${s.v}`} aria-pressed={outlineStyle === s.v} onClick={() => updateOutline(s.v)}
               className={`w-11 h-8 flex items-center justify-center rounded-lg transition-all duration-100 ${outlineStyle === s.v ? 'bg-accent/15' : 'hover:bg-white/[0.06]'}`}
             >
-              <svg width="28" height="4" viewBox="0 0 28 4"><line x1="0" y1="2" x2="28" y2="2" stroke="#fff" strokeWidth="2" strokeDasharray={s.d} strokeLinecap="round" /></svg>
+              <svg aria-hidden="true" width="28" height="4" viewBox="0 0 28 4"><line x1="0" y1="2" x2="28" y2="2" stroke="#fff" strokeWidth="2" strokeDasharray={s.d} strokeLinecap="round" /></svg>
             </button>
           ))}
         </div>
@@ -119,10 +129,10 @@ export default function ArrowSidebar() {
             { v: 'curved', i: 'bxs-analyse', l: 'Curved' },
             { v: 'elbow', i: 'bxs-network-chart', l: 'Elbow' },
           ].map((a) => (
-            <button key={a.v} onClick={() => updateType(a.v)}
+            <button type="button" key={a.v} aria-label={`Arrow type ${a.l}`} aria-pressed={arrowType === a.v} onClick={() => updateType(a.v)}
               className={`flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-xs transition-all duration-100 ${arrowType === a.v ? 'bg-accent text-white' : 'text-text-secondary hover:bg-white/[0.06]'}`}
             >
-              <i className={`bx ${a.i} text-sm`} /> {a.l}
+              <i aria-hidden="true" className={`bx ${a.i} text-sm`} /> {a.l}
             </button>
           ))}
           {arrowType === 'curved' && (
@@ -131,7 +141,7 @@ export default function ArrowSidebar() {
               <p className="text-[9px] text-text-dim uppercase tracking-wider mb-1">Curvature</p>
               <div className="flex items-center gap-1">
                 {[{ v: 8, l: 'Lo' }, { v: 20, l: 'Md' }, { v: 40, l: 'Hi' }].map((c) => (
-                  <button key={c.v} onClick={() => updateCurvature(c.v)}
+                  <button type="button" key={c.v} onClick={() => updateCurvature(c.v)}
                     className={`flex-1 py-1 rounded-md text-xs text-center transition-all duration-100 ${curvature === c.v ? 'bg-accent/15 text-accent' : 'text-text-secondary hover:bg-white/[0.06]'}`}
                   >{c.l}</button>
                 ))}

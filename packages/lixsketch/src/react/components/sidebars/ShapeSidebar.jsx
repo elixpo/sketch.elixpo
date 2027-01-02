@@ -62,9 +62,9 @@ export function ToolbarButton({ icon, preview, children, tooltip, label = toolti
             : 'border-transparent text-text-muted hover:border-border-light hover:bg-surface-hover hover:text-text-primary'
         }`}
       >
-        {preview || (icon && <i className={`bx ${icon} text-base`} />)}
+        {preview || (icon && <i className={`bx ${icon} text-base`} aria-hidden="true" />)}
         {label && <span className="whitespace-nowrap text-[11px] font-medium">{label}</span>}
-        <svg className={`w-2 h-2 opacity-40 transition-transform duration-100 ${open ? 'rotate-180' : ''}`} viewBox="0 0 8 5" fill="none" stroke="currentColor" strokeWidth="1.5">
+        <svg aria-hidden="true" className={`w-2 h-2 opacity-40 transition-transform duration-100 ${open ? 'rotate-180' : ''}`} viewBox="0 0 8 5" fill="none" stroke="currentColor" strokeWidth="1.5">
           <path d="M1 1l3 3 3-3" />
         </svg>
       </button>

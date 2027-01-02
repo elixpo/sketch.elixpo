@@ -9,11 +9,21 @@ import { useTranslation } from '@/hooks/useTranslation'
 import useUIStore from '@/store/useUIStore'
 import { getStrokeSwatches, getThemeInk } from '@elixpo/lixsketch/src/utils/themeColors.js'
 
+const COLOR_NAMES = {
+  '#1e1e1e': 'dark charcoal', '#e3e3e8': 'light gray', '#e03131': 'red',
+  '#2f9e44': 'green', '#1971c2': 'blue', '#f08c00': 'orange',
+  '#c2255c': 'pink', '#9c36b5': 'purple', '#ffc9c9': 'light red',
+  '#b2f2bb': 'light green', '#a5d8ff': 'light blue', '#ffec99': 'light yellow',
+  '#eebefa': 'lavender', '#e9ecef': 'light gray', '#d0bfff': 'light purple',
+  transparent: 'transparent',
+}
+function getColorName(color) { return COLOR_NAMES[color?.toLowerCase()] ?? color }
+
 function ColorGrid({ colors, selected, onSelect }) {
   return (
     <div className="grid grid-cols-4 gap-1.5">
       {colors.map((c) => (
-        <button key={c} onClick={() => onSelect(c)}
+        <button type="button" key={c} aria-label={`Colour ${getColorName(c)}`} aria-pressed={selected === c} onClick={() => onSelect(c)}
           className={`w-7 h-7 rounded-md border-[1.5px] transition-all duration-100 ${selected === c ? 'border-accent scale-110' : 'border-border-light hover:border-text-dim'}`}
           style={{ backgroundColor: c }}
         />
@@ -59,7 +69,7 @@ export default function LineSidebar() {
         <p className="text-xs text-text-muted uppercase tracking-wider mb-2">{t('sidebar.sectionHeader.width')}</p>
         <div className="flex items-center gap-1">
           {[1, 2, 4, 7].map((w) => (
-            <button key={w} onClick={() => updateThickness(w)}
+            <button type="button" key={w} aria-label={`Stroke width ${w} pixels`} aria-pressed={thickness === w} onClick={() => updateThickness(w)}
               className={`w-9 h-8 flex items-center justify-center rounded-lg transition-all duration-100 ${thickness === w ? 'bg-accent/15 text-accent' : 'text-text-muted hover:bg-surface-hover'}`}
             >
               <div className="w-5 rounded-full bg-current" style={{ height: Math.max(1, w) }} />
@@ -74,10 +84,10 @@ export default function LineSidebar() {
         <p className="text-xs text-text-muted uppercase tracking-wider mb-2">{t('sidebar.style')}</p>
         <div className="flex items-center gap-1">
           {[{ v: 'solid', d: '' }, { v: 'dashed', d: '6 4' }, { v: 'dotted', d: '2 3' }].map((s) => (
-            <button key={s.v} onClick={() => updateStyle(s.v)}
+            <button type="button" key={s.v} aria-label={`Stroke style ${s.v}`} aria-pressed={lineStyle === s.v} onClick={() => updateStyle(s.v)}
               className={`w-11 h-8 flex items-center justify-center rounded-lg transition-all duration-100 ${lineStyle === s.v ? 'bg-accent/15' : 'hover:bg-surface-hover'}`}
             >
-              <svg width="28" height="4" viewBox="0 0 28 4"><line x1="0" y1="2" x2="28" y2="2" stroke="currentColor" strokeWidth="2" strokeDasharray={s.d} strokeLinecap="round" /></svg>
+              <svg aria-hidden="true" width="28" height="4" viewBox="0 0 28 4"><line x1="0" y1="2" x2="28" y2="2" stroke="currentColor" strokeWidth="2" strokeDasharray={s.d} strokeLinecap="round" /></svg>
             </button>
           ))}
         </div>
@@ -89,7 +99,7 @@ export default function LineSidebar() {
         <p className="text-xs text-text-muted uppercase tracking-wider mb-2">{t('sidebar.sectionHeader.sloppiness')}</p>
         <div className="flex items-center gap-1">
           {[{ v: 0, l: '0' }, { v: 2, l: '2' }, { v: 4, l: '4' }].map((s) => (
-            <button key={s.v} onClick={() => updateSloppiness(s.v)}
+            <button type="button" key={s.v} aria-label={`Sloppiness ${s.v}`} aria-pressed={sloppiness === s.v} onClick={() => updateSloppiness(s.v)}
               className={`w-8 h-8 flex items-center justify-center rounded-lg text-xs transition-all duration-100 ${sloppiness === s.v ? 'bg-accent/15 text-accent' : 'text-text-muted hover:bg-surface-hover'}`}
             >{s.l}</button>
           ))}
@@ -102,10 +112,10 @@ export default function LineSidebar() {
         <p className="text-xs text-text-muted uppercase tracking-wider mb-2">{t('sidebar.sectionHeader.edge')}</p>
         <div className="flex flex-col gap-0.5">
           {[{ v: 'smooth', i: 'bxs-droplet', l: 'Smooth' }, { v: 'rough', i: 'bxs-bolt', l: 'Rough' }].map((e) => (
-            <button key={e.v} onClick={() => updateEdge(e.v)}
+            <button type="button" key={e.v} aria-label={`Edge ${e.l}`} aria-pressed={edge === e.v} onClick={() => updateEdge(e.v)}
               className={`flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-xs transition-all duration-100 ${edge === e.v ? 'bg-accent-blue text-white' : 'text-text-secondary hover:bg-surface-hover'}`}
             >
-              <i className={`bx ${e.i} text-sm`} /> {e.l}
+              <i aria-hidden="true" className={`bx ${e.i} text-sm`} /> {e.l}
             </button>
           ))}
         </div>
