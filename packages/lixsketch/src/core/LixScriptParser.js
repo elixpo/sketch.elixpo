@@ -93,8 +93,9 @@ export function parseLixScript(source) {
         const [, type, id, rest] = shapeMatch
         const shape = parseShapeDeclaration(type, id, rest, lineNum, errors, variables)
 
-        // Check for property block { ... }
-        if (rest.includes('{') && !rest.includes('}')) {
+        // Check for block delimiters outside quoted property values.
+        const block = findPropertyBlock(rest)
+        if (block.start !== -1 && block.end === -1) {
           // Multi-line property block — consume lines until closing }
           i++
           const props = []
@@ -104,13 +105,10 @@ export function parseLixScript(source) {
           }
           if (i < tokens.length) i++ // skip closing }
           parseProperties(shape, props, variables, errors)
-        } else if (rest.includes('{') && rest.includes('}')) {
+        } else if (block.start !== -1) {
           // Inline property block
-          const blockMatch = rest.match(/\{([^}]*)\}/)
-          if (blockMatch) {
-            const props = splitInlineProperties(blockMatch[1])
-            parseProperties(shape, props, variables, errors)
-          }
+          const props = splitInlineProperties(rest.slice(block.start + 1, block.end))
+          parseProperties(shape, props, variables, errors)
           i++ // advance past this single line
         } else {
           // No property block
@@ -130,6 +128,32 @@ export function parseLixScript(source) {
   }
 
   return { variables, shapes, errors }
+}
+
+/** Find property-block braces without treating quoted or escaped text as delimiters. */
+function findPropertyBlock(source) {
+  let start = -1
+  let quote = null
+
+  for (let i = 0; i < source.length; i++) {
+    const ch = source[i]
+    if (quote) {
+      if (ch === '\\') i++
+      else if (ch === quote) quote = null
+      continue
+    }
+
+    // Match the quote rules used by splitInlineProperties, including don't-style words.
+    if (ch === '"' || (ch === "'" && (i === 0 || !/\w/.test(source[i - 1])))) {
+      quote = ch
+    } else if (ch === '{' && start === -1) {
+      start = i
+    } else if (ch === '}' && start !== -1) {
+      return { start, end: i }
+    }
+  }
+
+  return { start, end: -1 }
 }
 
 /**
