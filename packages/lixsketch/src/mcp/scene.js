@@ -1,5 +1,6 @@
 import { readArrowheads } from '../core/ArrowHeads.js';
 import { extractMarkupText, getSceneBounds, shapeBounds } from '../core/SceneAccessibilityModel.js';
+import { createTemplateSvgIdMap, remapSvgIds } from './svgIds.js';
 
 const FORMAT = 'lixsketch';
 const VERSION = 1;
@@ -251,6 +252,7 @@ export function mergeTemplateScene(sceneInput, templateInput, { x, y } = {}) {
   const targetX = finite(x, scene.viewport?.x || 0), targetY = finite(y, scene.viewport?.y || 0);
   const dx = targetX - bounds.x, dy = targetY - bounds.y;
   const idMap = new Map(template.shapes.map((shape) => [shape.shapeID, `${shape.type}-${crypto.randomUUID()}`]));
+  const svgIds = createTemplateSvgIdMap(template.shapes, idMap);
   const imported = template.shapes.map((shape) => {
     const moved = translateShape(shape, dx, dy);
     moved.shapeID = idMap.get(shape.shapeID);
@@ -258,8 +260,8 @@ export function mergeTemplateScene(sceneInput, templateInput, { x, y } = {}) {
     if (Array.isArray(moved.containedShapeIDs)) moved.containedShapeIDs = moved.containedShapeIDs.map((id) => idMap.get(id)).filter(Boolean);
     if (moved.startAttachmentID) moved.startAttachmentID = idMap.get(moved.startAttachmentID) || null;
     if (moved.endAttachmentID) moved.endAttachmentID = idMap.get(moved.endAttachmentID) || null;
-    if (moved.groupHTML) moved.groupHTML = moved.groupHTML.split(shape.shapeID).join(moved.shapeID);
-    if (moved.elementHTML) moved.elementHTML = moved.elementHTML.split(shape.shapeID).join(moved.shapeID);
+    if (moved.groupHTML) moved.groupHTML = remapSvgIds(moved.groupHTML, svgIds);
+    if (moved.elementHTML) moved.elementHTML = remapSvgIds(moved.elementHTML, svgIds);
     return moved;
   });
   scene.shapes.push(...imported);
