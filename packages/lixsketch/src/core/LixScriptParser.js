@@ -1381,11 +1381,11 @@ export function previewLixScript(parsed) {
 
     switch (def.type) {
       case 'rect':
-        svgContent += `<rect x="${def.x || 0}" y="${def.y || 0}" width="${def.width || 160}" height="${def.height || 60}" stroke="${props.stroke || '#fff'}" stroke-width="${props.strokeWidth || 2}" fill="${props.fill || 'transparent'}" rx="4" />`
+        svgContent += `<rect x="${def.x || 0}" y="${def.y || 0}" width="${def.width || 160}" height="${def.height || 60}" stroke="${escapeXml(props.stroke || '#fff')}" stroke-width="${escapeXml(props.strokeWidth || 2)}" fill="${escapeXml(props.fill || 'transparent')}" rx="4" />`
         if (props.label) {
           const cx = (def.x || 0) + (def.width || 160) / 2
           const cy = (def.y || 0) + (def.height || 60) / 2
-          svgContent += `<text x="${cx}" y="${cy}" text-anchor="middle" dominant-baseline="central" fill="${props.labelColor || '#e0e0e0'}" font-size="${props.labelFontSize || 14}" font-family="sans-serif">${escapeXml(props.label)}</text>`
+          svgContent += `<text x="${cx}" y="${cy}" text-anchor="middle" dominant-baseline="central" fill="${escapeXml(props.labelColor || '#e0e0e0')}" font-size="${escapeXml(props.labelFontSize || 14)}" font-family="sans-serif">${escapeXml(props.label)}</text>`
         }
         break
 
@@ -1395,27 +1395,27 @@ export function previewLixScript(parsed) {
         const ry = (def.height || 80) / 2
         const cx = (def.x || 0) + rx
         const cy = (def.y || 0) + ry
-        svgContent += `<ellipse cx="${cx}" cy="${cy}" rx="${rx}" ry="${ry}" stroke="${props.stroke || '#fff'}" stroke-width="${props.strokeWidth || 2}" fill="${props.fill || 'transparent'}" />`
+        svgContent += `<ellipse cx="${cx}" cy="${cy}" rx="${rx}" ry="${ry}" stroke="${escapeXml(props.stroke || '#fff')}" stroke-width="${escapeXml(props.strokeWidth || 2)}" fill="${escapeXml(props.fill || 'transparent')}" />`
         if (props.label) {
-          svgContent += `<text x="${cx}" y="${cy}" text-anchor="middle" dominant-baseline="central" fill="${props.labelColor || '#e0e0e0'}" font-size="${props.labelFontSize || 14}" font-family="sans-serif">${escapeXml(props.label)}</text>`
+          svgContent += `<text x="${cx}" y="${cy}" text-anchor="middle" dominant-baseline="central" fill="${escapeXml(props.labelColor || '#e0e0e0')}" font-size="${escapeXml(props.labelFontSize || 14)}" font-family="sans-serif">${escapeXml(props.label)}</text>`
         }
         break
       }
 
       case 'text': {
         const content = props.content || props.text || 'Text'
-        svgContent += `<text x="${def.x || 0}" y="${def.y || 0}" fill="${props.color || props.fill || '#fff'}" font-size="${props.fontSize || 16}" font-family="sans-serif">${escapeXml(content)}</text>`
+        svgContent += `<text x="${def.x || 0}" y="${def.y || 0}" fill="${escapeXml(props.color || props.fill || '#fff')}" font-size="${escapeXml(props.fontSize || 16)}" font-family="sans-serif">${escapeXml(content)}</text>`
         break
       }
 
       case 'arrow': {
         const fromOrig = resolvePreviewPoint(def.from)
         const toOrig = resolvePreviewPoint(def.to)
-        const stroke = props.stroke || '#fff'
-        const sw = props.strokeWidth || 2
+        const stroke = escapeXml(props.stroke || '#fff')
+        const sw = escapeXml(props.strokeWidth || 2)
         const dash = props.style === 'dashed' ? ' stroke-dasharray="10,10"' : props.style === 'dotted' ? ' stroke-dasharray="2,8"' : ''
         const curve = props.curve || 'straight'
-        const markerId = `ah-${def.id}`
+        const markerId = escapeXml(`ah-${def.id}`)
         const headLen = 10 // arrowhead marker size
 
         // Pull back arrow endpoint so the tip lands at the shape edge, not inside it
@@ -1443,7 +1443,7 @@ export function previewLixScript(parsed) {
             // Label at the curve midpoint (t=0.5 on quadratic bezier)
             const lx = 0.25 * from.x + 0.5 * cpx + 0.25 * toOrig.x
             const ly = 0.25 * from.y + 0.5 * cpy + 0.25 * toOrig.y - 8
-            svgContent += `<text x="${lx}" y="${ly}" text-anchor="middle" fill="${props.labelColor || '#a0a0b0'}" font-size="11" font-family="sans-serif">${escapeXml(props.label)}</text>`
+            svgContent += `<text x="${lx}" y="${ly}" text-anchor="middle" fill="${escapeXml(props.labelColor || '#a0a0b0')}" font-size="11" font-family="sans-serif">${escapeXml(props.label)}</text>`
           }
         } else if (curve === 'elbow') {
           // Simple elbow: go vertical then horizontal (or vice versa)
@@ -1455,14 +1455,14 @@ export function previewLixScript(parsed) {
           if (props.label) {
             const lx = (from.x + toOrig.x) / 2
             const ly = midY - 8
-            svgContent += `<text x="${lx}" y="${ly}" text-anchor="middle" fill="${props.labelColor || '#a0a0b0'}" font-size="11" font-family="sans-serif">${escapeXml(props.label)}</text>`
+            svgContent += `<text x="${lx}" y="${ly}" text-anchor="middle" fill="${escapeXml(props.labelColor || '#a0a0b0')}" font-size="11" font-family="sans-serif">${escapeXml(props.label)}</text>`
           }
         } else {
           svgContent += `<line x1="${from.x}" y1="${from.y}" x2="${to.x}" y2="${to.y}" stroke="${stroke}" stroke-width="${sw}"${dash} marker-end="url(#${markerId})" />`
           if (props.label) {
             const lx = (from.x + toOrig.x) / 2
             const ly = (from.y + toOrig.y) / 2 - 10
-            svgContent += `<text x="${lx}" y="${ly}" text-anchor="middle" fill="${props.labelColor || '#a0a0b0'}" font-size="11" font-family="sans-serif">${escapeXml(props.label)}</text>`
+            svgContent += `<text x="${lx}" y="${ly}" text-anchor="middle" fill="${escapeXml(props.labelColor || '#a0a0b0')}" font-size="11" font-family="sans-serif">${escapeXml(props.label)}</text>`
           }
         }
         break
@@ -1472,13 +1472,13 @@ export function previewLixScript(parsed) {
         const from = resolvePreviewPoint(def.from)
         const to = resolvePreviewPoint(def.to)
         const dash = props.style === 'dashed' ? ' stroke-dasharray="10,10"' : props.style === 'dotted' ? ' stroke-dasharray="2,8"' : ''
-        svgContent += `<line x1="${from.x}" y1="${from.y}" x2="${to.x}" y2="${to.y}" stroke="${props.stroke || '#fff'}" stroke-width="${props.strokeWidth || 2}"${dash} />`
+        svgContent += `<line x1="${from.x}" y1="${from.y}" x2="${to.x}" y2="${to.y}" stroke="${escapeXml(props.stroke || '#fff')}" stroke-width="${escapeXml(props.strokeWidth || 2)}"${dash} />`
         break
       }
 
       case 'frame': {
         const frameName = props.name || def.id
-        svgContent += `<rect x="${def.x || 0}" y="${def.y || 0}" width="${def.width || 600}" height="${def.height || 400}" stroke="${props.stroke || '#555'}" stroke-width="1" fill="transparent" stroke-dasharray="8,4" rx="8" />`
+        svgContent += `<rect x="${def.x || 0}" y="${def.y || 0}" width="${def.width || 600}" height="${def.height || 400}" stroke="${escapeXml(props.stroke || '#555')}" stroke-width="1" fill="transparent" stroke-dasharray="8,4" rx="8" />`
         svgContent += `<text x="${(def.x || 0) + 10}" y="${(def.y || 0) - 8}" fill="#888" font-size="12" font-family="sans-serif">${escapeXml(frameName)}</text>`
         break
       }
@@ -1506,7 +1506,12 @@ function shortenEndpoint(from, to, amount) {
 }
 
 function escapeXml(str) {
-  return String(str).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
+  return String(str)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;')
 }
 
 // ============================================================
