@@ -51,11 +51,24 @@ export async function POST(request) {
       }, { status: 429 })
     }
 
-    await DB.prepare(
+    const reservation = await DB.prepare(
       `INSERT INTO image_assets (public_id, session_id, size_bytes, status, storage_provider)
        VALUES (?, ?, ?, 'pending', 'platform_cloudinary')
-       ON CONFLICT(public_id) DO UPDATE SET size_bytes = excluded.size_bytes, updated_at = datetime('now')`
+       ON CONFLICT(public_id) DO UPDATE SET
+         size_bytes = excluded.size_bytes,
+         status = 'pending',
+         created_at = datetime('now'),
+         updated_at = datetime('now')
+       WHERE image_assets.status = 'pending'
+         AND image_assets.session_id = excluded.session_id`
     ).bind(publicId, sessionId, requestedBytes).run()
+
+    if (!reservation.meta?.changes) {
+      return NextResponse.json({
+        error: 'IMAGE_ALREADY_EXISTS',
+        message: 'This image ID is already in use.',
+      }, { status: 409 })
+    }
 
     // Generate Cloudinary signature (plain hex SHA-256 digest of sorted params + apiSecret)
     const paramsToSign = `folder=${folder}&public_id=${publicId}&timestamp=${timestamp}`

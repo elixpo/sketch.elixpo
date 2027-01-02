@@ -770,11 +770,24 @@ async function handleImageSign(request: Request, env: Env): Promise<Response> {
     const folder = `lixsketch/${body.sessionId}`;
     const publicId = `${folder}/${body.filename || `img_${timestamp}`}`;
 
-    await env.DB.prepare(
+    const reservation = await env.DB.prepare(
       `INSERT INTO image_assets (public_id, session_id, size_bytes, status, storage_provider)
        VALUES (?, ?, ?, 'pending', 'platform_cloudinary')
-       ON CONFLICT(public_id) DO UPDATE SET size_bytes = excluded.size_bytes, updated_at = datetime('now')`
+       ON CONFLICT(public_id) DO UPDATE SET
+         size_bytes = excluded.size_bytes,
+         status = 'pending',
+         created_at = datetime('now'),
+         updated_at = datetime('now')
+       WHERE image_assets.status = 'pending'
+         AND image_assets.session_id = excluded.session_id`
     ).bind(publicId, body.sessionId, requestedBytes).run();
+
+    if (!reservation.meta?.changes) {
+      return json({
+        error: 'IMAGE_ALREADY_EXISTS',
+        message: 'This image ID is already in use.',
+      }, 409);
+    }
 
     // Generate Cloudinary signature
     const paramsToSign = `folder=${folder}&public_id=${publicId}&timestamp=${timestamp}`;
