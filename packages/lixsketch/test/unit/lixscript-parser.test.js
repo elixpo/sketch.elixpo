@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 
 import {
   parseLixScript,
+  previewLixScript,
   resolveShapeRefs,
 } from '../../src/core/LixScriptParser.js'
 
@@ -300,5 +301,26 @@ describe('LixScriptParser', () => {
     const cycleErrors = []
     resolveShapeRefs(cycle.shapes, cycleErrors)
     expect(cycleErrors).toHaveLength(2)
+  })
+
+  it('escapes SVG attribute values and single quotes in previewLixScript', () => {
+    const parsed = parseLixScript(`
+      rect r at 10, 20 size 100x50 { stroke: "red\\" onload=\\"x()"; fill: "blue\\"><script>x()</script>"; label: "A'B"; labelColor: "green\\" onfocus=\\"y()"; labelFontSize: "14\\" data-x=\\"1" }
+      circle c at 140, 20 size 60x60 { stroke: "red'\\""; fill: "none"; label: "C"; labelColor: "cyan\\""; labelFontSize: "12\\"" }
+      text t at 10, 100 { content: "hi"; color: "pink\\" onload=\\"z()"; fontSize: "16\\"" }
+      arrow a from r.right to c.left { stroke: "yellow\\" onload=\\"a()"; strokeWidth: "3\\""; label: "go"; labelColor: "white\\"" }
+      line l from 0, 0 to 10, 10 { stroke: "orange\\" onload=\\"b()"; strokeWidth: "2\\"" }
+      frame f at 0, 0 size 200x200 { stroke: "gray\\" onload=\\"c()"; name: "F'1" }
+    `)
+
+    const svg = previewLixScript(parsed)
+    expect(svg).not.toContain('onload="')
+    expect(svg).not.toContain('onfocus="')
+    expect(svg).not.toContain('<script>')
+    expect(svg).toContain('stroke="red\\&quot; onload=\\&quot;x()"')
+    expect(svg).toContain('fill="blue\\&quot;&gt;&lt;script&gt;x()&lt;/script&gt;"')
+    expect(svg).toContain('A&#39;B')
+    expect(svg).toContain('stroke="red&#39;\\&quot;"')
+    expect(svg).toContain('F&#39;1')
   })
 })
