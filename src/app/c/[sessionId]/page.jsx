@@ -37,6 +37,7 @@ import useAuth from '@/hooks/useAuth'
 import useAutoSave from '@/hooks/useAutoSave'
 import useSceneFileBridge from '@/hooks/useSceneFileBridge'
 import CanvasLoadingOverlay from '@/components/canvas/CanvasLoadingOverlay'
+import SceneConflictBanner from '@/components/canvas/SceneConflictBanner'
 import ContextMenu from '@/components/canvas/ContextMenu'
 import FindBar from '@/components/canvas/FindBar'
 import SplitLayout from '@/components/docs/SplitLayout'
@@ -87,6 +88,7 @@ export default function CanvasPage() {
   return (
     <div className="relative w-screen h-screen overflow-hidden bg-surface-dark">
       <Header />
+      <SceneConflictBanner />
 
       <SplitLayout
         canvas={

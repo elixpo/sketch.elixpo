@@ -457,18 +457,84 @@ function parseProperties(shape, lines, variables, errors) {
 // RESOLVER — resolve deferred expressions & shape references
 // ============================================================
 
-export function resolveShapeRefs(shapes) {
+function isDeferredExpr(val) {
+  return Boolean(val && typeof val === 'object' && typeof val.expr === 'string')
+}
+
+function getShapePropValue(shape, prop) {
+  switch (prop) {
+    case 'x': return shape.x || 0
+    case 'y': return shape.y || 0
+    case 'right': return (shape.x || 0) + (shape.width || 0)
+    case 'left': return shape.x || 0
+    case 'top': return shape.y || 0
+    case 'bottom': return (shape.y || 0) + (shape.height || 0)
+    case 'centerX': return (shape.x || 0) + (shape.width || 0) / 2
+    case 'centerY': return (shape.y || 0) + (shape.height || 0) / 2
+    case 'width': return shape.width || 0
+    case 'height': return shape.height || 0
+    default: return NaN
+  }
+}
+
+function evaluateRefExpr(expr, shapeMap) {
+  let refError = null
+  const substituted = expr.replace(/([A-Za-z_]\w*)\.([A-Za-z_]\w*)/g, (_, ref, prop) => {
+    const shape = shapeMap.get(ref)
+    if (!shape) {
+      if (!refError) refError = `Unresolved shape reference "${ref}.${prop}"`
+      return 'NaN'
+    }
+    const val = getShapePropValue(shape, prop)
+    if (Number.isNaN(val)) {
+      if (!refError) refError = `Unknown property "${prop}" on shape "${ref}"`
+      return 'NaN'
+    }
+    return String(val)
+  })
+
+  if (refError) {
+    return { value: NaN, error: refError }
+  }
+
+  try {
+    return { value: evaluateArithmetic(substituted.trim()), error: null }
+  } catch (err) {
+    return { value: NaN, error: err.message }
+  }
+}
+
+export function resolveShapeRefs(shapes, errors = null) {
   const shapeMap = new Map()
+  const lastErrors = new Map()
+
+  const fields = []
+  for (const s of shapes) {
+    fields.push([s, 'x', s])
+    fields.push([s, 'y', s])
+    fields.push([s, 'width', s])
+    fields.push([s, 'height', s])
+    if (s.from && typeof s.from === 'object') {
+      fields.push([s.from, 'x', s])
+      fields.push([s.from, 'y', s])
+    }
+    if (s.to && typeof s.to === 'object') {
+      fields.push([s.to, 'x', s])
+      fields.push([s.to, 'y', s])
+    }
+  }
 
   // Iteratively resolve deferred expressions until no more progress
   // This handles chained references like: A(absolute) → B(refs A) → C(refs B) → D(refs C)
-  const MAX_PASSES = 10
+  const MAX_PASSES = Math.max(10, shapes.length + 1)
   for (let pass = 0; pass < MAX_PASSES; pass++) {
     let progress = false
 
-    // Collect all shapes with known (numeric) positions
+    // Collect all shapes whose own geometry is fully numeric
     for (const s of shapes) {
-      if (typeof s.x === 'number' && typeof s.y === 'number' && !shapeMap.has(s.id)) {
+      const hasNumericPos = typeof s.x === 'number' && typeof s.y === 'number'
+      const hasResolvedSize = !isDeferredExpr(s.width) && !isDeferredExpr(s.height)
+      if (hasNumericPos && hasResolvedSize && !shapeMap.has(s.id)) {
         shapeMap.set(s.id, s)
         progress = true
       }
@@ -476,63 +542,36 @@ export function resolveShapeRefs(shapes) {
 
     // Try to resolve any remaining deferred expressions
     let anyUnresolved = false
-    for (const s of shapes) {
-      if (s.x && typeof s.x === 'object' && s.x.expr) {
-        const resolved = resolveExpr(s.x.expr, shapeMap)
-        if (typeof resolved === 'number' && !isNaN(resolved)) {
-          s.x = resolved
-          progress = true
-        } else {
-          anyUnresolved = true
-        }
-      }
-      if (s.y && typeof s.y === 'object' && s.y.expr) {
-        const resolved = resolveExpr(s.y.expr, shapeMap)
-        if (typeof resolved === 'number' && !isNaN(resolved)) {
-          s.y = resolved
-          progress = true
-        } else {
-          anyUnresolved = true
-        }
+    for (const [owner, key, shape] of fields) {
+      if (!isDeferredExpr(owner[key])) continue
+      const expr = owner[key].expr
+      const errorKey = `${shape.id || shape.type}:${key}:${expr}`
+      const { value, error } = evaluateRefExpr(expr, shapeMap)
+      if (typeof value === 'number' && Number.isFinite(value)) {
+        owner[key] = value
+        lastErrors.delete(errorKey)
+        progress = true
+      } else {
+        lastErrors.set(errorKey, error)
+        anyUnresolved = true
       }
     }
 
     if (!anyUnresolved || !progress) break
   }
 
-  // Final fallback: force-resolve any remaining deferred expressions to 0
-  for (const s of shapes) {
-    if (s.x && typeof s.x === 'object' && s.x.expr) s.x = 0
-    if (s.y && typeof s.y === 'object' && s.y.expr) s.y = 0
+  // Final fallback: report errors (when requested) and force-resolve remaining deferred objects to 0
+  for (const [owner, key, shape] of fields) {
+    if (!isDeferredExpr(owner[key])) continue
+    const expr = owner[key].expr
+    const errorKey = `${shape.id || shape.type}:${key}:${expr}`
+    const reason = lastErrors.get(errorKey) || `Unresolved expression "${expr}"`
+    errors?.push({
+      line: shape.line ?? 0,
+      message: `Cannot resolve "${expr}" for ${shape.id || shape.type}: ${reason}`,
+    })
+    owner[key] = 0
   }
-}
-
-function resolveExpr(expr, shapeMap) {
-  // Match: shapeId.prop [+/- offset]
-  const m = expr.match(/^(\w+)\.(\w+)(?:\s*([+-])\s*([\d.]+))?$/)
-  if (!m) return NaN
-
-  const [, ref, prop, op, offsetStr] = m
-  const shape = shapeMap.get(ref)
-  if (!shape) return NaN
-
-  let val = 0
-  switch (prop) {
-    case 'x': val = shape.x || 0; break
-    case 'y': val = shape.y || 0; break
-    case 'right': val = (shape.x || 0) + (shape.width || 0); break
-    case 'left': val = shape.x || 0; break
-    case 'top': val = shape.y || 0; break
-    case 'bottom': val = (shape.y || 0) + (shape.height || 0); break
-    case 'centerX': val = (shape.x || 0) + (shape.width || 0) / 2; break
-    case 'centerY': val = (shape.y || 0) + (shape.height || 0) / 2; break
-    case 'width': val = shape.width || 0; break
-    case 'height': val = shape.height || 0; break
-    default: val = 0
-  }
-
-  const offset = offsetStr ? parseFloat(offsetStr) : 0
-  return op === '-' ? val - offset : val + offset
 }
 
 // ============================================================
@@ -550,7 +589,11 @@ export function renderLixScript(parsed) {
   }
 
   // Resolve relative references
-  resolveShapeRefs(shapeDefs)
+  const resolveErrors = []
+  resolveShapeRefs(shapeDefs, resolveErrors)
+  if (resolveErrors.length > 0) {
+    return { success: false, shapesCreated: 0, errors: resolveErrors }
+  }
 
   const svg = window.svg
   if (!svg) {
