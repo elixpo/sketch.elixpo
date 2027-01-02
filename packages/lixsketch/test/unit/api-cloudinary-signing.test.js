@@ -112,6 +112,90 @@ describe('Cloudinary upload signing (#466)', () => {
   })
 })
 
+describe('Image signing quota integrity', () => {
+  const signNext = (body) => nextSign(req('/api/images/sign', { body }))
+  const signWorker = (body) => worker.fetch(req('/api/images/sign', { body }), env())
+
+  for (const [label, sign] of [['Next.js', signNext], ['Worker', signWorker]]) {
+    it(`${label}: rejects re-signing a completed public_id without shrinking size_bytes`, async () => {
+      const publicId = `lixsketch/${SESSION_ID}/completed.png`
+      db.prepare(
+        `INSERT INTO image_assets (public_id, session_id, size_bytes, status, storage_provider)
+         VALUES (?, ?, 4194304, 'complete', 'platform_cloudinary')`
+      ).run(publicId, SESSION_ID)
+
+      const res = await sign({ sessionId: SESSION_ID, filename: 'completed.png', sizeBytes: 1 })
+      expect(res.status).toBe(409)
+      const body = await res.json()
+      expect(body.error).toBe('IMAGE_ALREADY_EXISTS')
+      expect(body.signature).toBeUndefined()
+
+      const row = db.prepare(
+        'SELECT size_bytes, status, session_id FROM image_assets WHERE public_id = ?'
+      ).get(publicId)
+      expect(row).toEqual({ size_bytes: 4194304, status: 'complete', session_id: SESSION_ID })
+    })
+
+    it(`${label}: refreshes created_at when retrying a stale pending reservation and counts it toward quota`, async () => {
+      const publicId = `lixsketch/${SESSION_ID}/stale.png`
+      db.prepare(
+        `INSERT INTO image_assets (public_id, session_id, size_bytes, status, storage_provider, created_at, updated_at)
+         VALUES (?, ?, 100, 'pending', 'platform_cloudinary', datetime('now', '-2 hours'), datetime('now', '-2 hours'))`
+      ).run(publicId, SESSION_ID)
+
+      const retrySize = 4 * 1024 * 1024
+      const res = await sign({ sessionId: SESSION_ID, filename: 'stale.png', sizeBytes: retrySize })
+      expect(res.status).toBe(200)
+      const data = await res.json()
+      expect(data.signature).toMatch(/^[0-9a-f]{64}$/)
+
+      const row = db.prepare(
+        `SELECT size_bytes, status, (created_at >= datetime('now', '-1 hour')) AS is_recent
+         FROM image_assets WHERE public_id = ?`
+      ).get(publicId)
+      expect(row).toEqual({ size_bytes: retrySize, status: 'pending', is_recent: 1 })
+
+      // Free tier allows 5 MB per workspace; a second 2 MB upload must now be blocked.
+      const overLimit = await sign({ sessionId: SESSION_ID, filename: 'extra.png', sizeBytes: 2 * 1024 * 1024 })
+      expect(overLimit.status).toBe(429)
+    })
+
+    it(`${label}: rejects cross-session public_id collisions without modifying the existing row`, async () => {
+      const publicId = `lixsketch/${SESSION_ID}/shared.png`
+      db.prepare(
+        `INSERT INTO image_assets (public_id, session_id, size_bytes, status, storage_provider)
+         VALUES (?, 'other-session', 2048, 'pending', 'platform_cloudinary')`
+      ).run(publicId)
+
+      const res = await sign({ sessionId: SESSION_ID, filename: 'shared.png', sizeBytes: 512 })
+      expect(res.status).toBe(409)
+      const body = await res.json()
+      expect(body.error).toBe('IMAGE_ALREADY_EXISTS')
+      expect(body.signature).toBeUndefined()
+
+      const row = db.prepare(
+        'SELECT session_id, size_bytes, status FROM image_assets WHERE public_id = ?'
+      ).get(publicId)
+      expect(row).toEqual({ session_id: 'other-session', size_bytes: 2048, status: 'pending' })
+    })
+
+    it(`${label}: allows fresh uploads and same-session active pending retries`, async () => {
+      const first = await sign({ sessionId: SESSION_ID, filename: 'retry.png', sizeBytes: 1024 })
+      expect(first.status).toBe(200)
+
+      const retry = await sign({ sessionId: SESSION_ID, filename: 'retry.png', sizeBytes: 2048 })
+      expect(retry.status).toBe(200)
+      const data = await retry.json()
+      expect(data.signature).toMatch(/^[0-9a-f]{64}$/)
+
+      const row = db.prepare(
+        'SELECT size_bytes, status FROM image_assets WHERE public_id = ?'
+      ).get(data.publicId)
+      expect(row).toEqual({ size_bytes: 2048, status: 'pending' })
+    })
+  }
+})
+
 describe('Worker Cloudinary deletion (#466)', () => {
   const publicId = `lixsketch/${SESSION_ID}/img_1`
 
