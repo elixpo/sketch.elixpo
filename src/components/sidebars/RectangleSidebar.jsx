@@ -16,14 +16,26 @@ const FILLS = [
   { value: 'transparent', label: 'sidebar.fill.none' },
 ]
 
+const COLOR_NAMES = {
+  '#1e1e1e': 'dark charcoal', '#e3e3e8': 'light gray', '#e03131': 'red',
+  '#2f9e44': 'green', '#1971c2': 'blue', '#f08c00': 'orange',
+  '#c2255c': 'pink', '#9c36b5': 'purple', '#ffc9c9': 'light red',
+  '#b2f2bb': 'light green', '#a5d8ff': 'light blue', '#ffec99': 'light yellow',
+  '#eebefa': 'lavender', '#e9ecef': 'light gray', '#d0bfff': 'light purple',
+  transparent: 'transparent',
+}
+function getColorName(color) { return COLOR_NAMES[color?.toLowerCase()] ?? color }
+
 function ColorGrid({ colors, selected, onSelect }) {
   return (
     <div className="grid grid-cols-4 gap-1.5">
       {colors.map((c) => {
         const isTrans = c === 'transparent'
         return (
-          <button
+          <button type="button"
             key={c}
+            aria-label={`Colour ${getColorName(c)}`}
+            aria-pressed={selected === c}
             onClick={() => onSelect(c)}
             className={`w-7 h-7 rounded-md border-[1.5px] transition-all duration-100 ${
               selected === c ? 'border-accent scale-110' : 'border-border-light hover:border-text-dim'
@@ -31,7 +43,7 @@ function ColorGrid({ colors, selected, onSelect }) {
             style={!isTrans ? { backgroundColor: c } : undefined}
           >
             {isTrans && (
-              <svg className="w-full h-full text-text-dim" viewBox="0 0 20 20">
+              <svg aria-hidden="true" className="w-full h-full text-text-dim" viewBox="0 0 20 20">
                 <line x1="4" y1="16" x2="16" y2="4" stroke="currentColor" strokeWidth="2" />
               </svg>
             )}
@@ -87,7 +99,7 @@ export default function RectangleSidebar() {
         preview={
           <span className="w-4 h-4 rounded-md border border-border-light" style={{ backgroundColor: bgColor === 'transparent' ? 'transparent' : bgColor }}>
             {bgColor === 'transparent' && (
-              <svg className="w-full h-full text-text-dim" viewBox="0 0 16 16"><line x1="2" y1="14" x2="14" y2="2" stroke="currentColor" strokeWidth="1.5" /></svg>
+              <svg aria-hidden="true" className="w-full h-full text-text-dim" viewBox="0 0 16 16"><line x1="2" y1="14" x2="14" y2="2" stroke="currentColor" strokeWidth="1.5" /></svg>
             )}
           </span>
         }
@@ -103,8 +115,10 @@ export default function RectangleSidebar() {
         <p className="text-xs text-text-muted uppercase tracking-wider mb-2">{t('sidebar.sectionHeader.width')}</p>
         <div className="flex items-center gap-1">
           {[1, 2, 4, 7].map((w) => (
-            <button
+            <button type="button"
               key={w}
+              aria-label={`Stroke width ${w} pixels`}
+              aria-pressed={thickness === w}
               onClick={() => updateThickness(w)}
               className={`w-9 h-8 flex items-center justify-center rounded-lg transition-all duration-100 ${
                 thickness === w ? 'bg-accent/15 text-accent' : 'text-text-muted hover:bg-surface-hover'
@@ -127,14 +141,16 @@ export default function RectangleSidebar() {
             { v: 'dashed', d: '6 4' },
             { v: 'dotted', d: '2 3' },
           ].map((s) => (
-            <button
+            <button type="button"
               key={s.v}
+              aria-label={`Stroke style ${s.v}`}
+              aria-pressed={lineStyle === s.v}
               onClick={() => updateStyle(s.v)}
               className={`w-11 h-8 flex items-center justify-center rounded-lg transition-all duration-100 ${
                 lineStyle === s.v ? 'bg-accent/15' : 'hover:bg-surface-hover'
               }`}
             >
-              <svg width="28" height="4" viewBox="0 0 28 4">
+              <svg aria-hidden="true" width="28" height="4" viewBox="0 0 28 4">
                 <line x1="0" y1="2" x2="28" y2="2" stroke="currentColor" strokeWidth="2" strokeDasharray={s.d} strokeLinecap="round" />
               </svg>
             </button>
@@ -149,8 +165,10 @@ export default function RectangleSidebar() {
         <p className="text-xs text-text-muted uppercase tracking-wider mb-2">{t('sidebar.sectionHeader.fill')}</p>
         <div className="flex flex-col gap-0.5">
           {FILLS.map((f) => (
-            <button
+            <button type="button"
               key={f.value}
+              aria-label={`Fill style ${t(f.label)}`}
+              aria-pressed={fillStyle === f.value}
               onClick={() => updateFill(f.value)}
               className={`flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-xs transition-all duration-100 ${
                 fillStyle === f.value ? 'bg-accent text-white' : 'text-text-secondary hover:bg-surface-hover'
