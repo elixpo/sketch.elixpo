@@ -7,6 +7,7 @@ import useAuthStore, { WORKER_URL } from '@/store/useAuthStore'
 import { getSessionID } from '@/hooks/useSessionID'
 import { encrypt, decrypt, generateKey } from '@/utils/encryption'
 import { useProfileStore } from '@/hooks/useGuestProfile'
+import { workspaceAuthHeaders } from '@/utils/workspaceAuthHeaders'
 
 const LOCAL_KEY_PREFIX = 'lixsketch-doc-autosave'
 const LOCAL_META_PREFIX = 'lixsketch-doc-autosave-meta'
@@ -158,7 +159,7 @@ async function syncToCloud() {
     const encryptedData = await encrypt(json, encKey)
     const res = await fetch(`${WORKER_URL}/api/canvas-docs/save`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: workspaceAuthHeaders({ 'Content-Type': 'application/json' }),
       body: JSON.stringify({
         sessionId,
         encryptedData,
@@ -220,7 +221,10 @@ export async function triggerDocCloudSync() {
 }
 
 async function fetchCloudDoc(sessionId) {
-  const res = await fetch(`${WORKER_URL}/api/canvas-docs/load?sessionId=${sessionId}&callerId=${encodeURIComponent(callerIdFromState())}`)
+  const res = await fetch(
+    `${WORKER_URL}/api/canvas-docs/load?sessionId=${encodeURIComponent(sessionId)}&callerId=${encodeURIComponent(callerIdFromState())}`,
+    { headers: workspaceAuthHeaders() },
+  )
   return res.ok ? { ok: true, status: res.status, data: await res.json() } : { ok: false, status: res.status }
 }
 
@@ -255,7 +259,7 @@ export async function persistLayoutMode(layoutMode) {
     if (!sessionId) return
     await fetch(`${WORKER_URL}/api/canvas-docs/layout`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: workspaceAuthHeaders({ 'Content-Type': 'application/json' }),
       body: JSON.stringify({ sessionId, layoutMode, createdBy: callerIdFromState() }),
     })
   } catch {}
